@@ -32,6 +32,55 @@ export const questionReorderSchema = z.object({
     })).min(1, "Questions array must contain at least one item"),
 });
 
+// ─── Client-side question form (react-hook-form) ─────────────────────────────
+// Same rules as questionSchema, but shaped for the question builder form:
+// no `position` (kept by the form container) and no field defaults so the
+// input type and output type are identical (required by react-hook-form).
+
+export const questionValidationMessages = {
+    questionText: 'Question prompt is required.',
+    optionsMin: 'Multiple choice requires at least 2 options.',
+    correctAnswer: 'Must have exactly 1 correct answer.',
+    optionText: 'All options must have text.',
+    points: 'Points must be zero or greater.',
+} as const;
+
+export const questionFormOptionSchema = z.object({
+    optionText: z.string().trim().min(1, questionValidationMessages.optionText),
+    isCorrect: z.boolean(),
+});
+
+export const questionFormSchema = z
+    .object({
+        questionType: questionTypeEnum,
+        questionText: z
+            .string()
+            .trim()
+            .min(1, questionValidationMessages.questionText)
+            .max(2000),
+        points: z.number().int().min(0, questionValidationMessages.points),
+        options: z.array(questionFormOptionSchema).min(1, 'At least one option is required'),
+    })
+    .superRefine((value, ctx) => {
+        if (value.questionType === 'MULTIPLE_CHOICE' && value.options.length < 2) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['options'],
+                message: questionValidationMessages.optionsMin,
+            });
+        }
+        const correctCount = value.options.filter((option) => option.isCorrect).length;
+        if (correctCount !== 1) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['options'],
+                message: questionValidationMessages.correctAnswer,
+            });
+        }
+    });
+
+export type QuestionFormValues = z.infer<typeof questionFormSchema>;
+
 export type QuestionInput = z.infer<typeof questionSchema>
 export type QuestionUpdateInput = z.infer<typeof questionUpdateSchema>
 export type QuestionReorderInput = z.infer<typeof questionReorderSchema>

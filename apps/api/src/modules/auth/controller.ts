@@ -2,6 +2,7 @@ import { type Request, type Response, type NextFunction } from 'express';
 import { env } from '../../config/env.js';
 import { AuthService } from './service.js';
 import { ClientMeta } from './types.js';
+import { respond } from '../../lib/response.js';
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
 
@@ -45,10 +46,7 @@ export class AuthController {
 
             this.setRefreshCookie(res, result.refreshToken);
 
-            res.status(201).json({
-                user: result.user,
-                accessToken: result.accessToken,
-            });
+            respond(res, 201, { user: result.user, accessToken: result.accessToken });
         } catch (error) {
             next(error);
         }
@@ -72,7 +70,7 @@ export class AuthController {
 
     refresh = async (req: Request, res: Response, next: NextFunction) => {
         try {
-            const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME]
+            const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
 
             console.log('[REFRESH] Incoming token:', refreshToken?.slice(0, 10));
             const clientMeta = this.extractClientMeta(req);

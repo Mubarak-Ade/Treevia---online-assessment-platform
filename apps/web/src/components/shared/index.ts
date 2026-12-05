@@ -6,7 +6,7 @@ export * from './ErrorState';
 export * from './LoadingSkeleton';
 export * from './ConfirmDialog';
 export * from './SearchInput';
-export * from './DataTable';
+export * from './data-grid';
 export * from './FormField';
 export * from './ErrorBoundary';
 export * from './SubmissionPacingChart';

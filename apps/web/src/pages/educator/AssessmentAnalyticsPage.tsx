@@ -1,58 +1,135 @@
 import * as React from 'react';
-import { useParams } from 'react-router';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import {
-    BarChart3,
-    TrendingUp,
-    AlertCircle,
-    CheckCircle2,
-    Sliders,
-} from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+    createDataGridColumnHelper,
+    ShadcnDataGrid,
+    type DataGridClassNames,
+} from '@/components/shared/data-grid';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+
+interface QuestionPerformance {
+    qNum: string;
+    type: string;
+    correctRate: number;
+    discriminationIndex: number;
+    flag: string;
+}
+
+const SCORE_DISTRIBUTION = [
+    { range: '0–50%', count: 4, pct: 3.6 },
+    { range: '51–65%', count: 12, pct: 10.9 },
+    { range: '66–75%', count: 28, pct: 25.4 },
+    { range: '76–85%', count: 42, pct: 38.2 },
+    { range: '86–100%', count: 24, pct: 21.8 },
+];
+
+const QUESTION_PERFORMANCE: QuestionPerformance[] = [
+    {
+        qNum: 'Q1',
+        type: 'MCQ',
+        correctRate: 92,
+        discriminationIndex: 0.44,
+        flag: 'Optimal',
+    },
+    {
+        qNum: 'Q2',
+        type: 'True/False',
+        correctRate: 88,
+        discriminationIndex: 0.38,
+        flag: 'Optimal',
+    },
+    {
+        qNum: 'Q3',
+        type: 'MCQ',
+        correctRate: 41,
+        discriminationIndex: 0.18,
+        flag: 'Needs Review',
+    },
+    {
+        qNum: 'Q4',
+        type: 'MCQ',
+        correctRate: 78,
+        discriminationIndex: 0.52,
+        flag: 'High Discrimination',
+    },
+];
+
+const analyticsGridClassNames: DataGridClassNames = {
+    root: 'w-full overflow-hidden',
+    scrollContainer: 'overflow-x-auto',
+    table: 'w-full text-xs text-left',
+    thead: 'bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider',
+    th: 'py-2.5 px-3',
+    sortButton:
+        'inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-slate-600 hover:text-slate-900 transition-colors cursor-pointer select-none',
+    tbody: 'divide-y divide-slate-100 text-slate-700',
+    row: 'hover:bg-slate-50/50',
+    td: 'py-3 px-3',
+};
+
+const columnHelper = createDataGridColumnHelper<QuestionPerformance>();
+
+const questionColumns = columnHelper.columns([
+    columnHelper.accessor('qNum', {
+        header: 'Question',
+        sortFn: 'alphanumeric',
+        cell: ({ getValue }) => (
+            <span className="font-bold text-slate-900">{getValue()}</span>
+        ),
+    }),
+    columnHelper.accessor('type', {
+        header: 'Type',
+        sortFn: 'text',
+    }),
+    columnHelper.accessor('correctRate', {
+        header: 'Accuracy Rate',
+        sortFn: 'basic',
+        cell: ({ getValue }) => {
+            const rate = getValue();
+            return (
+                <div className="flex items-center gap-2">
+                    <span className="font-semibold">{rate}%</span>
+                    <div className="w-16 bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                        <div
+                            className={
+                                rate < 50
+                                    ? 'bg-amber-500 h-full'
+                                    : 'bg-emerald-600 h-full'
+                            }
+                            style={{ width: `${rate}%` }}
+                        />
+                    </div>
+                </div>
+            );
+        },
+    }),
+    columnHelper.accessor('discriminationIndex', {
+        header: 'Discrimination Index',
+        sortFn: 'basic',
+        cell: ({ getValue }) => <span className="font-mono">{getValue()}</span>,
+    }),
+    columnHelper.accessor('flag', {
+        header: 'Status',
+        sortFn: 'text',
+        cell: ({ getValue }) => {
+            const flag = getValue();
+            return (
+                <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        flag === 'Needs Review'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}
+                >
+                    {flag}
+                </span>
+            );
+        },
+    }),
+]);
 
 export function AssessmentAnalyticsPage() {
-    const { assessmentId } = useParams();
-
-    // Score distribution buckets
-    const distribution = [
-        { range: '0–50%', count: 4, pct: 3.6 },
-        { range: '51–65%', count: 12, pct: 10.9 },
-        { range: '66–75%', count: 28, pct: 25.4 },
-        { range: '76–85%', count: 42, pct: 38.2 },
-        { range: '86–100%', count: 24, pct: 21.8 },
-    ];
-
-    const questionPerformance = [
-        {
-            qNum: 'Q1',
-            type: 'MCQ',
-            correctRate: 92,
-            discriminationIndex: 0.44,
-            flag: 'Optimal',
-        },
-        {
-            qNum: 'Q2',
-            type: 'True/False',
-            correctRate: 88,
-            discriminationIndex: 0.38,
-            flag: 'Optimal',
-        },
-        {
-            qNum: 'Q3',
-            type: 'MCQ',
-            correctRate: 41,
-            discriminationIndex: 0.18,
-            flag: 'Needs Review',
-        },
-        {
-            qNum: 'Q4',
-            type: 'MCQ',
-            correctRate: 78,
-            discriminationIndex: 0.52,
-            flag: 'High Discrimination',
-        },
-    ];
-
     return (
         <div className="space-y-6">
             {/* Score Distribution Chart Preview */}
@@ -75,7 +152,7 @@ export function AssessmentAnalyticsPage() {
 
                         {/* Bar Distribution Graphic */}
                         <div className="space-y-3 pt-2">
-                            {distribution.map((bucket) => (
+                            {SCORE_DISTRIBUTION.map((bucket) => (
                                 <div key={bucket.range} className="space-y-1">
                                     <div className="flex justify-between text-xs font-semibold text-slate-700">
                                         <span>{bucket.range}</span>
@@ -137,50 +214,13 @@ export function AssessmentAnalyticsPage() {
                         Granular breakdown of cohort performance per question
                     </p>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left">
-                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
-                                <tr>
-                                    <th className="py-2.5 px-3">Question</th>
-                                    <th className="py-2.5 px-3">Type</th>
-                                    <th className="py-2.5 px-3">Accuracy Rate</th>
-                                    <th className="py-2.5 px-3">Discrimination Index</th>
-                                    <th className="py-2.5 px-3">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 text-slate-700">
-                                {questionPerformance.map((q) => (
-                                    <tr key={q.qNum} className="hover:bg-slate-50/50">
-                                        <td className="py-3 px-3 font-bold text-slate-900">{q.qNum}</td>
-                                        <td className="py-3 px-3">{q.type}</td>
-                                        <td className="py-3 px-3">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold">{q.correctRate}%</span>
-                                                <div className="w-16 bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                                    <div
-                                                        className={q.correctRate < 50 ? 'bg-amber-500 h-full' : 'bg-emerald-600 h-full'}
-                                                        style={{ width: `${q.correctRate}%` }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="py-3 px-3 font-mono">{q.discriminationIndex}</td>
-                                        <td className="py-3 px-3">
-                                            <span
-                                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                                    q.flag === 'Needs Review'
-                                                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                                }`}
-                                            >
-                                                {q.flag}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    <ShadcnDataGrid
+                        data={QUESTION_PERFORMANCE}
+                        columns={questionColumns}
+                        getRowId={(q) => q.qNum}
+                        aria-label="Item analysis and question difficulty"
+                        classNames={analyticsGridClassNames}
+                    />
                 </CardContent>
             </Card>
         </div>

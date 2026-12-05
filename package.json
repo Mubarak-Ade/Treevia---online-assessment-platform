@@ -12,8 +12,11 @@
         "db:up": "docker compose up -d db",
         "db:down": "docker compose down",
         "db:logs": "docker compose logs -f db",
+        "test": "pnpm --filter @treevia/api test",
         "db:push": "pnpm --filter @treevia/api db:push",
         "db:generate": "pnpm --filter @treevia/api db:generate",
+        "db:migrate": "pnpm --filter @treevia/api db:migrate",
+        "db:migrate:test": "pnpm --filter @treevia/api db:migrate:test",
         "format": "prettier --write ."
     },
     "devDependencies": {

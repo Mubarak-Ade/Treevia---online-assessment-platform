@@ -13,6 +13,7 @@
         "@hookform/resolvers": "^5.9.1",
         "@tailwindcss/vite": "^4.3.1",
         "@tanstack/react-query": "^5.102.8",
+        "@tanstack/react-store": "^0.11.1",
         "@tanstack/react-table": "^9.2.4",
         "@treevia/shared": "workspace:*",
         "@treevia/validation": "workspace:*",

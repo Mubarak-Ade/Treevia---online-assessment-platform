@@ -50,6 +50,13 @@
       "when": 1789812829366,
       "tag": "0006_slow_meteorite",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793293931648,
+      "tag": "0007_regular_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

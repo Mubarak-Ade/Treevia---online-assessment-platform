@@ -6,7 +6,7 @@ export const env = cleanEnv(process.env, {
         default: 'development',
     }),
     PORT: port({ default: 3001 }),
-    DATABASE_URL: str({ docs: 'postgresql://user:pass@host:5432/db' }),
+    DATABASE_URL: str(),
     WEB_ORIGIN: str({ default: 'http://localhost:5173' }),
 
     // Auth & JWT Configuration

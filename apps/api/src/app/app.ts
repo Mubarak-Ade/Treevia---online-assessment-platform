@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Request, type Response, type NextFunction } from 'express';
@@ -39,6 +40,11 @@ app.use('/api/v1/assessments/join/:joinCode', validateParams(joinCodeParamsSchem
 app.use('/api/v1/assessments', requireAuth, assessmentRouter);
 app.use('/api/v1/assessments/:assessmentId/questions', requireAuth, questionRouter);
 app.use('/api/v1/attempts', attemptRouter);
+app.get("/api/v1/health", async (_req, res) => {
+    res.status(200).json({
+        status: "ok"
+    })
+})
 
 app.use((_req: Request, res: Response) => {
     res.status(404).json({

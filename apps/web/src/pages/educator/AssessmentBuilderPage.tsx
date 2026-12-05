@@ -49,7 +49,10 @@ import {
     useReorderQuestions,
 } from '@/features/questions';
 import { useAssessmentById, useUpdateAssessment, usePublishAssessment, useUnpublishAssessment, useCloseAssessment } from '@/features/assessments/queries';
-import type { QuestionInput, QuestionUpdateInput } from '@/features/questions';
+import { useForm, useFieldArray, type Path } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { questionFormSchema, questionValidationMessages, type QuestionFormValues } from '@treevia/validation';
+import type { QuestionInput } from '@/features/questions';
 
 interface LocalOption {
     id: string;
@@ -74,13 +77,90 @@ interface QuestionValidation {
     isValid: boolean;
 }
 
+const toFormValues = (q: LocalQuestion): QuestionFormValues => ({
+    questionType: q.type,
+    questionText: q.prompt,
+    points: q.points,
+    options: q.options.map((o) => ({ optionText: o.text, isCorrect: o.isCorrect })),
+});
+
+const emptyFormValues = (): QuestionFormValues => ({
+    questionType: 'MULTIPLE_CHOICE',
+    questionText: '',
+    points: 1,
+    options: [
+        { optionText: '', isCorrect: false },
+        { optionText: '', isCorrect: false },
+    ],
+});
+
+const applyFormValues = (q: LocalQuestion, values: QuestionFormValues): LocalQuestion => ({
+    ...q,
+    type: values.questionType,
+    prompt: values.questionText,
+    points: values.points,
+    options: values.options.map((option, index) => {
+        const existing = q.options[index];
+        return existing
+            ? { ...existing, text: option.optionText, isCorrect: option.isCorrect }
+            : {
+                  id: `opt-${q.id}-${index}-${Date.now()}`,
+                  text: option.optionText,
+                  isCorrect: option.isCorrect,
+              };
+    }),
+});
+
+const isSameQuestion = (a: LocalQuestion, b: LocalQuestion): boolean =>
+    a.type === b.type &&
+    a.prompt === b.prompt &&
+    a.points === b.points &&
+    a.options.length === b.options.length &&
+    a.options.every(
+        (option, index) =>
+            option.text === b.options[index].text && option.isCorrect === b.options[index].isCorrect,
+    );
+
+const buildQuestionPayload = (question: LocalQuestion, position: number): QuestionInput => ({
+    questionType: question.type,
+    questionText: question.prompt.trim(),
+    points: question.points,
+    position,
+    options: question.options.map((option, index) => ({
+        optionText: option.text.trim(),
+        isCorrect: option.isCorrect,
+        position: index,
+    })),
+});
+
 function validateQuestion(q: LocalQuestion): QuestionValidation {
-    const hasEmptyPrompt = q.prompt.trim() === '';
-    const hasLessThanTwoOptions = q.type === 'MULTIPLE_CHOICE' && q.options.length < 2;
-    const hasNoCorrectAnswer = !q.options.some((o) => o.isCorrect);
-    const hasEmptyOptionText = q.options.some((o) => o.text.trim() === '');
-    const hasNegativePoints = q.points < 0;
-    const isValid = !hasEmptyPrompt && !hasLessThanTwoOptions && !hasNoCorrectAnswer && !hasEmptyOptionText && !hasNegativePoints;
+    const parsed = questionFormSchema.safeParse(toFormValues(q));
+    const issues = parsed.success ? [] : parsed.error.issues;
+
+    const hasEmptyPrompt = issues.some((issue) => issue.path[0] === 'questionText');
+    const hasLessThanTwoOptions = issues.some(
+        (issue) =>
+            issue.path[0] === 'options' &&
+            issue.path.length === 1 &&
+            issue.message === questionValidationMessages.optionsMin,
+    );
+    const hasNoCorrectAnswer = issues.some(
+        (issue) =>
+            issue.path[0] === 'options' &&
+            issue.path.length === 1 &&
+            issue.message === questionValidationMessages.correctAnswer,
+    );
+    const hasEmptyOptionText = issues.some(
+        (issue) => issue.path[0] === 'options' && issue.path.length === 3,
+    );
+    const hasNegativePoints = issues.some((issue) => issue.path[0] === 'points');
+    const isValid =
+        !hasEmptyPrompt &&
+        !hasLessThanTwoOptions &&
+        !hasNoCorrectAnswer &&
+        !hasEmptyOptionText &&
+        !hasNegativePoints;
+
     return { hasEmptyPrompt, hasLessThanTwoOptions, hasNoCorrectAnswer, hasEmptyOptionText, hasNegativePoints, isValid };
 }
 
@@ -171,8 +251,7 @@ export function AssessmentBuilderPage() {
     const [localQuestions, setLocalQuestions] = React.useState<LocalQuestion[]>([]);
     const [activeQuestionId, setActiveQuestionId] = React.useState<string>('');
     const [savedStatus, setSavedStatus] = React.useState<'saved' | 'unsaved' | 'saving' | 'error'>('saved');
-    const [pendingChanges, setPendingChanges] = React.useState<Map<string, QuestionUpdateInput>>(new Map());
-    const [pendingCreates, setPendingCreates] = React.useState<Map<string, QuestionInput>>(new Map());
+    const [dirtyIds, setDirtyIds] = React.useState<Set<string>>(new Set());
     const [deleteConfirmId, setDeleteConfirmId] = React.useState<string | null>(null);
     const [typeChangeValue, setTypeChangeValue] = React.useState<string | null>(null);
     const [publishConfirmOpen, setPublishConfirmOpen] = React.useState(false);
@@ -180,11 +259,14 @@ export function AssessmentBuilderPage() {
     const [closeConfirmOpen, setCloseConfirmOpen] = React.useState(false);
     const [shareOpen, setShareOpen] = React.useState(false);
     const [copiedField, setCopiedField] = React.useState<string | null>(null);
-    const [publishErrors, setPublishErrors] = React.useState<string[]>([]);
+    const [validationErrors, setValidationErrors] = React.useState<string[]>([]);
     const [mobilePanel, setMobilePanel] = React.useState<'questions' | 'editor' | 'settings'>('editor');
 
     const isPublished = assessment?.status === 'published';
-    const hasUnsavedChanges = savedStatus === 'unsaved' || pendingChanges.size > 0 || pendingCreates.size > 0;
+    const hasUnsavedChanges =
+        savedStatus === 'unsaved' ||
+        dirtyIds.size > 0 ||
+        localQuestions.some((q) => q.id.startsWith('local-'));
     const totalPoints = localQuestions.reduce((sum, q) => sum + q.points, 0);
     const joinCode = assessment?.joinCode || '';
     const publicLink = `${window.location.origin}/join/${joinCode}`;
@@ -222,12 +304,22 @@ export function AssessmentBuilderPage() {
                     isCorrect: opt.isCorrect,
                 })),
             }));
-            setLocalQuestions(mapped);
+            setLocalQuestions((prev) => {
+                const previousById = new Map(prev.map((q) => [q.id, q]));
+                // Questions that have not been persisted yet must survive a refetch.
+                const unsavedLocals = prev.filter((q) => q.id.startsWith('local-'));
+                const merged = mapped.map((q) => {
+                    const localVersion = previousById.get(q.id);
+                    // Keep in-progress edits of questions we already track as dirty.
+                    return localVersion && dirtyIds.has(q.id) ? localVersion : q;
+                });
+                return [...merged, ...unsavedLocals];
+            });
             if (mapped.length > 0 && !activeQuestionId) {
                 setActiveQuestionId(mapped[0].id);
             }
         }
-    }, [apiQuestions]);
+    }, [apiQuestions, dirtyIds]);
 
     React.useEffect(() => {
         const handler = (e: BeforeUnloadEvent) => {
@@ -248,145 +340,101 @@ export function AssessmentBuilderPage() {
         }
     };
 
-    const handlePromptChange = (val: string) => {
-        if (!activeQuestion || isPublished) return;
-        setLocalQuestions((prev) =>
-            prev.map((q) => (q.id === activeQuestionId ? { ...q, prompt: val } : q))
-        );
-        setPendingChanges((prev) => {
-            const next = new Map(prev);
-            const existing = next.get(activeQuestionId) || {};
-            next.set(activeQuestionId, { ...existing, questionText: val });
-            return next;
-        });
-        markUnsaved();
-    };
+    // ── Question editor form (react-hook-form + zod) ─────────────────────────
+    // react-hook-form owns the question currently being edited; its values are
+    // mirrored into `localQuestions` so the list, the validation badges and the
+    // save payloads all read the same document.
+    const editingId = activeQuestion?.id ?? '';
 
-    const handlePointsChange = (val: number) => {
-        if (!activeQuestion || isPublished) return;
-        setLocalQuestions((prev) =>
-            prev.map((q) => (q.id === activeQuestionId ? { ...q, points: val } : q))
-        );
-        setPendingChanges((prev) => {
-            const next = new Map(prev);
-            const existing = next.get(activeQuestionId) || {};
-            next.set(activeQuestionId, { ...existing, points: val });
-            return next;
+    const form = useForm<QuestionFormValues>({
+        resolver: zodResolver(questionFormSchema),
+        mode: 'onChange',
+        defaultValues: emptyFormValues(),
+    });
+    const {
+        control,
+        register,
+        watch,
+        reset,
+        formState: { errors },
+    } = form;
+    const optionFields = useFieldArray({ control, name: 'options' });
+    const watchedOptions = watch('options') ?? [];
+    const watchedType = watch('questionType');
+
+    // Mirror of the document state so the form subscription never reads stale data.
+    const localQuestionsRef = React.useRef<LocalQuestion[]>([]);
+    React.useEffect(() => {
+        localQuestionsRef.current = localQuestions;
+    });
+
+    // Load the selected question into the form whenever the selection changes.
+    React.useEffect(() => {
+        reset(activeQuestion ? toFormValues(activeQuestion) : emptyFormValues());
+    }, [editingId]);
+
+    // Mirror form edits back into the document state.
+    React.useEffect(() => {
+        if (!editingId || isPublished) return;
+        const subscription = watch((values) => {
+            const current = localQuestionsRef.current.find((q) => q.id === editingId);
+            if (!current) return;
+            const next = applyFormValues(current, values as QuestionFormValues);
+            if (isSameQuestion(current, next)) return;
+            setLocalQuestions((prev) => prev.map((q) => (q.id === editingId ? next : q)));
+            if (!editingId.startsWith('local-')) {
+                setDirtyIds((prev) => new Set(prev).add(editingId));
+            }
+            markUnsaved();
         });
-        markUnsaved();
-    };
+        return () => subscription.unsubscribe();
+    }, [editingId, isPublished]);
 
     const applyTypeChange = (type: string) => {
         if (!activeQuestion || isPublished) return;
         const newType = type as 'MULTIPLE_CHOICE' | 'TRUE_FALSE';
+        const newOptions: QuestionFormValues['options'] =
+            newType === 'TRUE_FALSE'
+                ? [
+                      { optionText: 'True', isCorrect: false },
+                      { optionText: 'False', isCorrect: false },
+                  ]
+                : [
+                      { optionText: '', isCorrect: false },
+                      { optionText: '', isCorrect: false },
+                  ];
 
-        let newOptions: LocalOption[];
-        if (newType === 'TRUE_FALSE') {
-            newOptions = [
-                { id: `opt-${Date.now()}-true`, text: 'True', isCorrect: false },
-                { id: `opt-${Date.now()}-false`, text: 'False', isCorrect: false },
-            ];
-        } else {
-            newOptions = [
-                { id: `opt-${Date.now()}-1`, text: '', isCorrect: false },
-                { id: `opt-${Date.now()}-2`, text: '', isCorrect: false },
-            ];
-        }
-
-        setLocalQuestions((prev) =>
-            prev.map((q) =>
-                q.id === activeQuestionId ? { ...q, type: newType, options: newOptions } : q
-            )
-        );
-        setPendingChanges((prev) => {
-            const next = new Map(prev);
-            const existing = next.get(activeQuestionId) || {};
-            next.set(activeQuestionId, {
-                ...existing,
-                questionType: newType,
-                options: newOptions.map((o, i) => ({
-                    optionText: o.text,
-                    isCorrect: o.isCorrect,
-                    position: i,
-                })),
-            });
-            return next;
-        });
-        markUnsaved();
+        form.setValue('questionType', newType, { shouldDirty: true, shouldValidate: true });
+        form.setValue('options', newOptions, { shouldDirty: true, shouldValidate: true });
     };
 
     const handleTypeChange = (type: string) => {
         if (!activeQuestion) return;
-        if (activeQuestion.type !== type) {
+        if (form.getValues('questionType') !== type) {
             setTypeChangeValue(type);
             return;
         }
         applyTypeChange(type);
     };
 
-    const handleOptionTextChange = (optionId: string, val: string) => {
-        if (!activeQuestion || isPublished) return;
-        setLocalQuestions((prev) =>
-            prev.map((q) =>
-                q.id === activeQuestionId
-                    ? {
-                          ...q,
-                          options: q.options.map((opt) =>
-                              opt.id === optionId ? { ...opt, text: val } : opt
-                          ),
-                      }
-                    : q
-            )
+    const setCorrectOption = (index: number) => {
+        if (isPublished) return;
+        form.setValue(
+            'options',
+            form.getValues('options').map((option, i) => ({ ...option, isCorrect: i === index })),
+            { shouldDirty: true, shouldValidate: true },
         );
-        markUnsaved();
-    };
-
-    const handleCorrectOptionSelect = (optionId: string) => {
-        if (!activeQuestion || isPublished) return;
-        setLocalQuestions((prev) =>
-            prev.map((q) =>
-                q.id === activeQuestionId
-                    ? {
-                          ...q,
-                          options: q.options.map((opt) => ({
-                              ...opt,
-                              isCorrect: opt.id === optionId,
-                          })),
-                      }
-                    : q
-            )
-        );
-        markUnsaved();
     };
 
     const addOption = () => {
-        if (!activeQuestion || isPublished) return;
-        const newOpt: LocalOption = {
-            id: `opt-${Date.now()}`,
-            text: '',
-            isCorrect: false,
-        };
-        setLocalQuestions((prev) =>
-            prev.map((q) =>
-                q.id === activeQuestionId
-                    ? { ...q, options: [...q.options, newOpt] }
-                    : q
-            )
-        );
-        markUnsaved();
+        if (isPublished) return;
+        optionFields.append({ optionText: '', isCorrect: false });
     };
 
-    const removeOption = (optionId: string) => {
-        if (!activeQuestion || isPublished) return;
-        if (activeQuestion.options.length <= 2) return;
-        setLocalQuestions((prev) =>
-            prev.map((q) =>
-                q.id === activeQuestionId
-                    ? { ...q, options: q.options.filter((o) => o.id !== optionId) }
-                    : q
-            )
-        );
-        markUnsaved();
+    const removeOption = (index: number) => {
+        if (isPublished) return;
+        if (form.getValues('options').length <= 2) return;
+        optionFields.remove(index);
     };
 
     const handleReorder = (newOrder: LocalQuestion[]) => {
@@ -418,23 +466,6 @@ export function AssessmentBuilderPage() {
         };
         setLocalQuestions((prev) => [...prev, newQ]);
         setActiveQuestionId(newId);
-
-        if (assessmentId) {
-            setPendingCreates((prev) => {
-                const next = new Map(prev);
-                next.set(newId, {
-                    questionType: 'MULTIPLE_CHOICE',
-                    questionText: '',
-                    points: 1,
-                    position: localQuestions.length,
-                    options: [
-                        { optionText: '', isCorrect: false, position: 0 },
-                        { optionText: '', isCorrect: false, position: 1 },
-                    ],
-                });
-                return next;
-            });
-        }
         markUnsaved();
     };
 
@@ -446,13 +477,8 @@ export function AssessmentBuilderPage() {
         if (!questionId.startsWith('local-')) {
             deleteQuestion.mutate({ assessmentId, questionId });
         }
-        setPendingCreates((prev) => {
-            const next = new Map(prev);
-            next.delete(questionId);
-            return next;
-        });
-        setPendingChanges((prev) => {
-            const next = new Map(prev);
+        setDirtyIds((prev) => {
+            const next = new Set(prev);
             next.delete(questionId);
             return next;
         });
@@ -464,25 +490,68 @@ export function AssessmentBuilderPage() {
         markUnsaved();
     };
 
-    const saveAllChanges = async () => {
-        if (!assessmentId) return;
-        setSavedStatus('saving');
+    // Flush the active react-hook-form values into the document state and
+    // return the resulting snapshot (the source of every save payload).
+    const flushActiveForm = (): LocalQuestion[] => {
+        const id = activeQuestion?.id ?? '';
+        if (!id) return localQuestions;
+        const flushed = localQuestions.map((q) =>
+            q.id === id ? applyFormValues(q, form.getValues()) : q,
+        );
+        setLocalQuestions(flushed);
+        return flushed;
+    };
 
-        try {
-            for (const [, data] of pendingCreates) {
-                await createQuestion.mutateAsync({ assessmentId, data });
-            }
-            setPendingCreates(new Map());
+    const saveAllChanges = async (): Promise<boolean> => {
+        if (!assessmentId) return false;
 
-            for (const [questionId, data] of pendingChanges) {
-                if (!questionId.startsWith('local-')) {
-                    await updateQuestion.mutateAsync({ assessmentId, questionId, data });
-                }
-            }
-            setPendingChanges(new Map());
+        const snapshot = flushActiveForm();
+
+        const invalid = validateAllQuestionsForPublish(snapshot);
+        if (invalid.length > 0) {
+            setValidationErrors(invalid);
+            setSavedStatus('error');
+            return false;
+        }
+        setValidationErrors([]);
+
+        const creates = snapshot.filter((q) => q.id.startsWith('local-'));
+        const updates = snapshot.filter((q) => !q.id.startsWith('local-') && dirtyIds.has(q.id));
+
+        if (creates.length === 0 && updates.length === 0) {
             setSavedStatus('saved');
+            return true;
+        }
+
+        setSavedStatus('saving');
+        try {
+            for (const question of creates) {
+                const localId = question.id;
+                const created = await createQuestion.mutateAsync({
+                    assessmentId,
+                    data: buildQuestionPayload(question, snapshot.indexOf(question)),
+                });
+                // Swap the temporary local id for the server id so the list stays stable.
+                setLocalQuestions((prev) =>
+                    prev.map((q) => (q.id === localId ? { ...q, id: created.id } : q)),
+                );
+                setActiveQuestionId((prev) => (prev === localId ? created.id : prev));
+            }
+
+            for (const question of updates) {
+                await updateQuestion.mutateAsync({
+                    assessmentId,
+                    questionId: question.id,
+                    data: buildQuestionPayload(question, snapshot.indexOf(question)),
+                });
+            }
+
+            setDirtyIds(new Set());
+            setSavedStatus('saved');
+            return true;
         } catch {
             setSavedStatus('error');
+            return false;
         }
     };
 
@@ -495,12 +564,12 @@ export function AssessmentBuilderPage() {
         });
     };
 
-    const validateAllQuestionsForPublish = (): string[] => {
+    const validateAllQuestionsForPublish = (questions: LocalQuestion[] = localQuestions): string[] => {
         const errors: string[] = [];
-        if (localQuestions.length === 0) {
+        if (questions.length === 0) {
             errors.push('Assessment must have at least one question.');
         }
-        localQuestions.forEach((q, i) => {
+        questions.forEach((q, i) => {
             const v = validateQuestion(q);
             if (v.hasEmptyPrompt) errors.push(`Question ${i + 1}: Question prompt is required.`);
             if (v.hasLessThanTwoOptions) errors.push(`Question ${i + 1}: Multiple choice requires at least 2 options.`);
@@ -512,19 +581,23 @@ export function AssessmentBuilderPage() {
     };
 
     const handlePublish = () => {
-        const errors = validateAllQuestionsForPublish();
+        const errors = validateAllQuestionsForPublish(flushActiveForm());
         if (errors.length > 0) {
-            setPublishErrors(errors);
+            setValidationErrors(errors);
             return;
         }
-        setPublishErrors([]);
+        setValidationErrors([]);
         setPublishConfirmOpen(true);
     };
 
     const confirmPublish = async () => {
         if (!assessmentId) return;
         try {
-            await saveAllChanges();
+            const saved = await saveAllChanges();
+            if (!saved) {
+                setPublishConfirmOpen(false);
+                return;
+            }
             await publishAssessment.mutateAsync(assessmentId);
             setPublishConfirmOpen(false);
             setShareOpen(true);
@@ -694,14 +767,14 @@ export function AssessmentBuilderPage() {
                 )}
 
                 {/* Publish Errors Banner */}
-                {publishErrors.length > 0 && (
+                {validationErrors.length > 0 && (
                     <div className="bg-red-50 border-b border-red-200 px-4 py-3 shrink-0">
                         <div className="flex items-center gap-2 mb-1">
                             <AlertCircle className="w-4 h-4 text-red-600" />
-                            <span className="text-xs font-bold text-red-800">Cannot publish — fix the following errors:</span>
+                            <span className="text-xs font-bold text-red-800">Fix the following errors before saving or publishing:</span>
                         </div>
                         <ul className="list-disc list-inside ml-6">
-                            {publishErrors.map((err, i) => (
+                            {validationErrors.map((err, i) => (
                                 <li key={i} className="text-[11px] text-red-700">{err}</li>
                             ))}
                         </ul>
@@ -779,7 +852,7 @@ export function AssessmentBuilderPage() {
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs text-slate-500">Type:</span>
                                                 <Select
-                                                    value={activeQuestion.type}
+                                                    value={watchedType}
                                                     onValueChange={handleTypeChange}
                                                     disabled={isPublished}
                                                 >
@@ -836,17 +909,16 @@ export function AssessmentBuilderPage() {
                                             Question Prompt
                                         </label>
                                         <Textarea
-                                            value={activeQuestion.prompt}
-                                            onChange={(e) => handlePromptChange(e.target.value)}
                                             placeholder="Type your question prompt here..."
                                             rows={4}
                                             disabled={isPublished}
                                             className="text-sm bg-white border-slate-200 focus-visible:border-emerald-700 resize-none"
+                                            {...register('questionText')}
                                         />
-                                        {activeValidation?.hasEmptyPrompt && (
+                                        {errors.questionText && (
                                             <p className="text-[11px] text-red-600 flex items-center gap-1">
                                                 <AlertCircle className="w-3 h-3" />
-                                                Question prompt is required.
+                                                {errors.questionText.message}
                                             </p>
                                         )}
                                     </div>
@@ -864,79 +936,84 @@ export function AssessmentBuilderPage() {
                                             )}
                                         </div>
 
-                                        {activeQuestion.type === 'TRUE_FALSE' ? (
+                                        {watchedType === 'TRUE_FALSE' ? (
                                             <div className="space-y-2">
-                                                {activeQuestion.options.map((opt) => (
-                                                    <div
-                                                        key={opt.id}
-                                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                                                            opt.isCorrect
-                                                                ? 'bg-emerald-50/50 border-emerald-300'
-                                                                : 'bg-white border-slate-200'
-                                                        } ${isPublished ? 'opacity-70' : ''}`}
-                                                    >
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCorrectOptionSelect(opt.id)}
-                                                            disabled={isPublished}
-                                                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all shrink-0 ${
-                                                                opt.isCorrect
-                                                                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                                                                    : 'border-slate-300 hover:border-slate-400'
-                                                            }`}
+                                                {optionFields.fields.map((field, index) => {
+                                                    const option = watchedOptions[index];
+                                                    return (
+                                                        <div
+                                                            key={field.id}
+                                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                                                                option?.isCorrect
+                                                                    ? 'bg-emerald-50/50 border-emerald-300'
+                                                                    : 'bg-white border-slate-200'
+                                                            } ${isPublished ? 'opacity-70' : ''}`}
                                                         >
-                                                            {opt.isCorrect && <Check className="w-3 h-3 stroke-[3]" />}
-                                                        </button>
-                                                        <span className="text-sm font-medium text-slate-800">
-                                                            {opt.text}
-                                                        </span>
-                                                    </div>
-                                                ))}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setCorrectOption(index)}
+                                                                disabled={isPublished}
+                                                                className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all shrink-0 ${
+                                                                    option?.isCorrect
+                                                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                                        : 'border-slate-300 hover:border-slate-400'
+                                                                }`}
+                                                            >
+                                                                {option?.isCorrect && <Check className="w-3 h-3 stroke-[3]" />}
+                                                            </button>
+                                                            <span className="text-sm font-medium text-slate-800">
+                                                                {option?.optionText}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         ) : (
                                             <div className="space-y-2">
-                                                {activeQuestion.options.map((opt) => (
-                                                    <div
-                                                        key={opt.id}
-                                                        className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                                                            opt.isCorrect
-                                                                ? 'bg-emerald-50/50 border-emerald-300'
-                                                                : 'bg-white border-slate-200'
-                                                        } ${isPublished ? 'opacity-70' : ''}`}
-                                                    >
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCorrectOptionSelect(opt.id)}
-                                                            disabled={isPublished}
-                                                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all shrink-0 ${
-                                                                opt.isCorrect
-                                                                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                                                                    : 'border-slate-300 hover:border-slate-400'
-                                                            }`}
+                                                {optionFields.fields.map((field, index) => {
+                                                    const option = watchedOptions[index];
+                                                    return (
+                                                        <div
+                                                            key={field.id}
+                                                            className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                                                                option?.isCorrect
+                                                                    ? 'bg-emerald-50/50 border-emerald-300'
+                                                                    : 'bg-white border-slate-200'
+                                                            } ${isPublished ? 'opacity-70' : ''}`}
                                                         >
-                                                            {opt.isCorrect && <Check className="w-3 h-3 stroke-[3]" />}
-                                                        </button>
-
-                                                        <Input
-                                                            type="text"
-                                                            value={opt.text}
-                                                            onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
-                                                            placeholder="Option text"
-                                                            disabled={isPublished}
-                                                            className="h-9 text-sm bg-transparent border-0 focus-visible:ring-0 px-1 font-medium text-slate-800"
-                                                        />
-
-                                                        {!isPublished && activeQuestion.options.length > 2 && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => removeOption(opt.id)}
-                                                                className="p-1 text-slate-300 hover:text-red-500 transition-colors shrink-0"
+                                                                onClick={() => setCorrectOption(index)}
+                                                                disabled={isPublished}
+                                                                className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all shrink-0 ${
+                                                                    option?.isCorrect
+                                                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                                        : 'border-slate-300 hover:border-slate-400'
+                                                                }`}
                                                             >
-                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                {option?.isCorrect && <Check className="w-3 h-3 stroke-[3]" />}
                                                             </button>
-                                                        )}
-                                                    </div>
-                                                ))}
+
+                                                            <Input
+                                                                type="text"
+                                                                placeholder="Option text"
+                                                                disabled={isPublished}
+                                                                className="h-9 text-sm bg-transparent border-0 focus-visible:ring-0 px-1 font-medium text-slate-800"
+                                                                {...register(`options.${index}.optionText` as Path<QuestionFormValues>)}
+                                                            />
+
+                                                            {!isPublished && optionFields.fields.length > 2 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeOption(index)}
+                                                                    className="p-1 text-slate-300 hover:text-red-500 transition-colors shrink-0"
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         )}
 
@@ -984,16 +1061,15 @@ export function AssessmentBuilderPage() {
                                             type="number"
                                             min={0}
                                             max={50}
-                                            value={activeQuestion.points}
-                                            onChange={(e) => handlePointsChange(parseInt(e.target.value) || 0)}
                                             disabled={isPublished}
                                             className="w-20 h-9 text-sm text-center border-slate-200"
+                                            {...register('points', { setValueAs: (value) => parseInt(value, 10) || 0 })}
                                         />
                                     </div>
-                                    {activeValidation?.hasNegativePoints && (
+                                    {errors.points && (
                                         <p className="text-[11px] text-red-600 flex items-center gap-1 mt-1">
                                             <AlertCircle className="w-3 h-3" />
-                                            Points must be zero or greater.
+                                            {errors.points.message}
                                         </p>
                                     )}
                                 </div>

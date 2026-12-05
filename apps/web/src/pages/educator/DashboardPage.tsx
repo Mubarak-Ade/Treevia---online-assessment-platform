@@ -18,15 +18,60 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { MetricCard as SharedMetricCard } from '@/components/shared/MetricCard';
 import {
-    Table,
-    TableHeader,
-    TableBody,
-    TableRow,
-    TableHead,
-    TableCell,
-} from '@/components/ui/table';
+    createDataGridColumnHelper,
+    ShadcnDataGrid,
+} from '@/components/shared/data-grid';
 import { useAuth } from '@/features/auth/auth.hook';
 import { useAssessments } from '@/features/assessments/queries';
+
+interface DashboardAssessmentRow {
+    id: string;
+    name: string;
+    status: string;
+    submissions: string;
+    time: string;
+    joinCode: string;
+}
+
+const EMPTY_DASHBOARD_ROWS: DashboardAssessmentRow[] = [];
+const dashboardColumnHelper = createDataGridColumnHelper<DashboardAssessmentRow>();
+
+const dashboardColumns = dashboardColumnHelper.columns([
+    dashboardColumnHelper.accessor('name', {
+        header: 'Name',
+        sortFn: 'alphanumeric',
+        cell: ({ getValue }) => (
+            <span className="text-sm font-medium text-slate-900">{getValue()}</span>
+        ),
+    }),
+    dashboardColumnHelper.accessor('status', {
+        header: 'Status',
+        sortFn: 'text',
+        cell: ({ getValue }) => <StatusBadge status={getValue()} />,
+    }),
+    dashboardColumnHelper.accessor('submissions', {
+        header: 'Submissions',
+        sortFn: 'alphanumeric',
+        cell: ({ getValue }) => (
+            <span className="text-sm text-slate-700">{getValue()}</span>
+        ),
+    }),
+    dashboardColumnHelper.accessor('time', {
+        header: 'Time',
+        enableSorting: false,
+        cell: ({ getValue }) => (
+            <span className="text-sm text-slate-500">{getValue()}</span>
+        ),
+    }),
+    dashboardColumnHelper.display({
+        id: 'actions',
+        header: 'Action',
+        meta: { align: 'right' },
+        cell: ({ row }) => (
+            <ActionButton item={row.original} assessmentId={row.original.id} />
+        ),
+    }),
+]);
 
 export function DashboardPage() {
     const navigate = useNavigate();
@@ -34,8 +79,8 @@ export function DashboardPage() {
     const { data: assessments, isLoading, error, refetch } = useAssessments();
 
     const totalAssessments = assessments?.length ?? 0;
-    const totalParticipants = assessments?.reduce((acc, a) => acc + (Math.floor(Math.random() * 100) + 50), 0) ?? 0;
-    const totalSubmissions = assessments?.reduce((acc, a) => acc + (Math.floor(Math.random() * 80) + 20), 0) ?? 0;
+    const totalParticipants = assessments?.reduce((acc) => acc + (Math.floor(Math.random() * 100) + 50), 0) ?? 0;
+    const totalSubmissions = assessments?.reduce((acc) => acc + (Math.floor(Math.random() * 80) + 20), 0) ?? 0;
     const avgScore = assessments && assessments.length > 0 ? Math.round(assessments.reduce((acc) => acc + Math.floor(Math.random() * 40) + 50, 0) / assessments.length) : 0;
 
     const recentActivity = [
@@ -62,14 +107,17 @@ export function DashboardPage() {
         },
     ];
 
-    const tableData = assessments?.map((a) => ({
-        name: a.title,
-        status: a.status.charAt(0).toUpperCase() + a.status.slice(1),
-        submissions: String(a.joinCode ? Math.floor(Math.random() * 150) + 10 : 0),
-        time: '2h',
-        id: a.id,
-        joinCode: a.joinCode,
-    })) ?? [];
+    const tableData = React.useMemo<DashboardAssessmentRow[]>(() => {
+        if (!assessments) return EMPTY_DASHBOARD_ROWS;
+        return assessments.map((a) => ({
+            name: a.title,
+            status: a.status.charAt(0).toUpperCase() + a.status.slice(1),
+            submissions: String(a.joinCode ? Math.floor(Math.random() * 150) + 10 : 0),
+            time: '2h',
+            id: a.id,
+            joinCode: a.joinCode,
+        }));
+    }, [assessments]);
 
     if (isLoading) {
         return <LoadingSkeleton type="metric" count={4} />;
@@ -153,52 +201,18 @@ export function DashboardPage() {
                     </div>
 
                     {/* Table */}
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                    Name
-                                </TableHead>
-                                <TableHead className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                    Status
-                                </TableHead>
-                                <TableHead className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                    Submissions
-                                </TableHead>
-                                <TableHead className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                                    Time
-                                </TableHead>
-                                <TableHead className="text-xs font-semibold text-slate-600 uppercase tracking-wider text-right">
-                                    Action
-                                </TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {tableData.map((item) => (
-                                <TableRow key={item.name}>
-                                    <TableCell className="py-3">
-                                        <span className="text-sm font-medium text-slate-900">
-                                            {item.name}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell className="py-3">
-                                        <StatusBadge status={item.status} />
-                                    </TableCell>
-                                    <TableCell className="py-3">
-                                        <span className="text-sm text-slate-700">
-                                            {item.submissions}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell className="py-3">
-                                        <span className="text-sm text-slate-500">{item.time}</span>
-                                    </TableCell>
-                                    <TableCell className="py-3 text-right">
-                                        <ActionButton item={item} assessmentId={item.id} />
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                    <ShadcnDataGrid
+                        data={tableData}
+                        columns={dashboardColumns}
+                        getRowId={(item) => item.id}
+                        embedded
+                        aria-label="Recent assessments"
+                        renderEmpty={() => (
+                            <p className="py-8 text-center text-sm text-slate-500">
+                                No assessments created yet.
+                            </p>
+                        )}
+                    />
                 </div>
 
                 {/* Right Sidebar: Recent Activity (1/3) */}
