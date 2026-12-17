@@ -33,7 +33,7 @@ export function MetricCard({
     className = '',
 }: MetricCardProps) {
     return (
-        <Card className={`bg-white border-slate-200/80 shadow-xs hover:border-slate-300 transition-all ${className}`}>
+        <Card className={`bg-white border-slate-200/80 shadow-2xl hover:border-slate-300 transition-all ${className}`}>
             <CardContent className="p-5">
                 <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-slate-500">{title}</span>
@@ -44,7 +44,7 @@ export function MetricCard({
                     )}
                 </div>
                 <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                    <span className="text-2xl sm:text-3xl font-bold tracking-tight text-primary">
                         {value}
                     </span>
                     {trend && (

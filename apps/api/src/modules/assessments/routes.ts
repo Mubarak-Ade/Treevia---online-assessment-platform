@@ -9,7 +9,9 @@ import { requireRole } from '../../shared/middleware/auth.middleware.js';
 export const assessmentRouter = Router({mergeParams: true});
 const assessmentController = new AssessmentController();
 
-assessmentRouter.post('/', validateBody(assessmentSchema), requireRole('educator', 'admin'), assessmentController.create);
+// Authorization first: unauthenticated callers should not be able to probe the
+// request shape or consume validation work.
+assessmentRouter.post('/', requireRole('educator', 'admin'), validateBody(assessmentSchema), assessmentController.create);
 assessmentRouter.get('/', assessmentController.findAll);
 assessmentRouter.get('/:id', validateParams(assessmentParamsSchema), assessmentController.findById)
 assessmentRouter.put('/:id', validateParams(assessmentParamsSchema), validateBody(assessmentUpdateSchema), assessmentController.update)

@@ -23,6 +23,7 @@ import {
 } from '@/components/shared/data-grid';
 import { useAuth } from '@/features/auth/auth.hook';
 import { useAssessments } from '@/features/assessments/queries';
+import {formatDistance} from "date-fns"
 
 interface DashboardAssessmentRow {
     id: string;
@@ -41,7 +42,7 @@ const dashboardColumns = dashboardColumnHelper.columns([
         header: 'Name',
         sortFn: 'alphanumeric',
         cell: ({ getValue }) => (
-            <span className="text-sm font-medium text-slate-900">{getValue()}</span>
+            <span className="text-xs font-medium text-slate-900">{getValue()}</span>
         ),
     }),
     dashboardColumnHelper.accessor('status', {
@@ -66,7 +67,7 @@ const dashboardColumns = dashboardColumnHelper.columns([
     dashboardColumnHelper.display({
         id: 'actions',
         header: 'Action',
-        meta: { align: 'right' },
+        meta: { align: 'center' },
         cell: ({ row }) => (
             <ActionButton item={row.original} assessmentId={row.original.id} />
         ),
@@ -88,7 +89,7 @@ export function DashboardPage() {
             id: '1',
             color: 'green',
             text: assessments && assessments.length > 0 ? `${assessments[0].title} received 12 new submissions` : 'Database Systems received 12 new submissions',
-            time: '10 mins ago',
+            time: assessments && assessments.length > 0 ? formatDistance(assessments[0].createdAt, Date.now()) :'10 mins ago',
             link: 'View results →',
         },
         {
@@ -185,9 +186,9 @@ export function DashboardPage() {
             {/* Main Content Area: Table + Sidebar */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Recent Assessments Table (2/3) */}
-                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div className="lg:col-span-2 bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
                     {/* Table Header */}
-                    <div className="flex items-center justify-between p-6 pb-4">
+                    <div className="flex items-center justify-between border-b p-6 pb-4">
                         <h2 className="text-base font-bold text-slate-900">
                             Recent Assessments
                         </h2>
@@ -293,7 +294,7 @@ function ActionButton({ item, assessmentId }: { item: { name: string; status: st
     };
 
     return (
-        <button onClick={handleClick} className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 transition-colors">
+        <button onClick={handleClick} className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-800 transition-colors">
             <Icon className="w-3.5 h-3.5" />
             <span>{label}</span>
         </button>

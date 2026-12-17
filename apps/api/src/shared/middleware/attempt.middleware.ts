@@ -31,6 +31,12 @@ export async function requireAttemptAuth(req: Request, _res: Response, next: Nex
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const attempt = await attemptRepository.findByToken(tokenHash);
 
+    console.log("token", token);
+    console.log("token hash", tokenHash);
+    console.log(attempt)
+
+    
+
     if (!attempt) {
         return next(new UnauthorizedError('Invalid attempt token'));
     }

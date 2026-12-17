@@ -14,7 +14,12 @@ export const registerSchema = z.object({
     password: z
         .string()
         .min(8, 'Password must be at least 8 characters long')
-        .max(100, 'Password must not exceed 100 characters'),
+        .max(100, 'Password must not exceed 100 characters')
+        // The web form shows these rules; enforce them here too so a direct
+        // API call cannot register a weaker password than the UI allows.
+        .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+        .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+        .regex(/[0-9]/, 'Password must contain at least one number'),
 });
 
 export const loginSchema = z.object({

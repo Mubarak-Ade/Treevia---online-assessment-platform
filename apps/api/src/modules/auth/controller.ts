@@ -1,10 +1,10 @@
 import { type Request, type Response, type NextFunction } from 'express';
-import { env } from '../../config/env.js';
+import { cookieSecure, env } from '../../config/env.js';
 import { AuthService } from './service.js';
 import { ClientMeta } from './types.js';
-import { respond } from '../../lib/response.js';
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
+const REFRESH_COOKIE_PATH = '/api/v1/auth';
 
 export class AuthController {
     private authService: AuthService;
@@ -20,23 +20,24 @@ export class AuthController {
         };
     }
 
+    private cookieOptions() {
+        return {
+            httpOnly: true,
+            secure: cookieSecure,
+            sameSite: env.COOKIE_SAME_SITE as 'lax' | 'strict' | 'none',
+            path: REFRESH_COOKIE_PATH,
+        };
+    }
+
     private setRefreshCookie(res: Response, token: string) {
         res.cookie(REFRESH_COOKIE_NAME, token, {
-            httpOnly: true,
-            secure: env.isProduction,
-            sameSite: env.isProduction ? 'strict' : 'lax',
+            ...this.cookieOptions(),
             maxAge: env.REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
-            path: '/api/v1/auth',
         });
     }
 
     private clearRefreshCookie(res: Response) {
-        res.clearCookie(REFRESH_COOKIE_NAME, {
-            httpOnly: true,
-            secure: env.isProduction,
-            sameSite: env.isProduction ? 'strict' : 'lax',
-            path: '/api/v1/auth',
-        });
+        res.clearCookie(REFRESH_COOKIE_NAME, this.cookieOptions());
     }
 
     register = async (req: Request, res: Response, next: NextFunction) => {
@@ -46,7 +47,13 @@ export class AuthController {
 
             this.setRefreshCookie(res, result.refreshToken);
 
-            respond(res, 201, { user: result.user, accessToken: result.accessToken });
+            // Keep the same raw `{ user, accessToken }` shape as login and /me.
+            // The web client reads `response.data` directly; wrapping only this
+            // one endpoint in `{ success, data }` silently broke registration.
+            res.status(201).json({
+                user: result.user,
+                accessToken: result.accessToken,
+            });
         } catch (error) {
             next(error);
         }
@@ -72,10 +79,8 @@ export class AuthController {
         try {
             const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
 
-            console.log('[REFRESH] Incoming token:', refreshToken?.slice(0, 10));
             const clientMeta = this.extractClientMeta(req);
             const result = await this.authService.refresh(refreshToken, clientMeta);
-            console.log('[REFRESH] New token:', result.refreshToken.slice(0, 10));
             this.setRefreshCookie(res, result.refreshToken);
 
             res.status(200).json({

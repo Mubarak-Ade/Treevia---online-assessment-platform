@@ -22,6 +22,10 @@ dotenv.config({
 
 process.env.NODE_ENV = 'test';
 
+// config/env.ts deliberately has no default secret (that is a production
+// forgery risk), so tests provide their own fixed value.
+process.env.JWT_ACCESS_SECRET ??= 'test_jwt_access_secret_at_least_32_chars_long';
+
 if (!process.env.DATABASE_URL) {
     throw new Error(
         'DATABASE_URL is not set for tests. Create apps/api/.env.test with a DATABASE_URL that points at a dedicated test database (e.g. treevia_test_db).',

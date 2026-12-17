@@ -4,11 +4,13 @@ import { validateBody, validateParams } from '../../shared/validation/index.js';
 import { createAttemptSchema, saveAnswerSchema, bulkSaveAnswersSchema } from '@treevia/validation';
 import { attemptParamsSchema } from './schema.js';
 import { requireAttemptAuth } from '../../shared/middleware/attempt.middleware.js';
+import { requireAuth } from '../../shared/middleware/auth.middleware.js';
 
 export const attemptRouter = Router();
 const attemptController = new AttemptController();
 
 attemptRouter.post('/', validateBody(createAttemptSchema), attemptController.create);
+attemptRouter.post('/getAttempt', attemptController.getStudentAttempt)
 
 attemptRouter.get('/:attemptId', requireAttemptAuth, validateParams(attemptParamsSchema), attemptController.getAttempt);
 attemptRouter.get('/:attemptId/questions', requireAttemptAuth, validateParams(attemptParamsSchema), attemptController.getQuestions);

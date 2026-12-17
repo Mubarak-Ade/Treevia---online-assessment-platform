@@ -10,12 +10,18 @@ export const env = cleanEnv(process.env, {
     WEB_ORIGIN: str({ default: 'http://localhost:5173' }),
 
     // Auth & JWT Configuration
-    JWT_ACCESS_SECRET: str({
-        default: 'dev_jwt_access_secret_change_in_production_32_chars_min',
-    }),
+    // Required — there is deliberately no default. A known default secret lets
+    // anyone forge access tokens in a deployment where the env var is missing.
+    JWT_ACCESS_SECRET: str(),
     JWT_ACCESS_EXPIRES_IN: str({ default: '15m' }),
     REFRESH_TOKEN_EXPIRES_DAYS: num({ default: 7 }),
     COOKIE_SECRET: str({ default: 'dev_cookie_secret_change_in_production' }),
+
+    // Refresh-cookie policy. `none` is required when the web app and API live
+    // on different registrable domains (e.g. Vercel + Render); browsers drop a
+    // SameSite=None cookie unless it is also Secure.
+    COOKIE_SECURE: bool({ default: false }),
+    COOKIE_SAME_SITE: str({ choices: ['lax', 'strict', 'none'], default: 'lax' }),
 
     // SMTP / Mail Configuration
     SMTP_HOST: str({ default: 'localhost' }),
@@ -25,3 +31,35 @@ export const env = cleanEnv(process.env, {
     SMTP_PASS: str({ default: '' }),
     EMAIL_FROM: str({ default: 'Treevia <noreply@treevia.local>' }),
 });
+
+// A short secret is materially easier to brute-force, and a placeholder copied
+// from `.env.example` is public. Fail at boot instead of signing forgeable
+// production tokens.
+if (env.JWT_ACCESS_SECRET.length < 32) {
+    throw new Error(
+        'JWT_ACCESS_SECRET must be at least 32 characters. Generate one with: openssl rand -base64 48',
+    );
+}
+
+const PLACEHOLDER_SECRETS = [
+    'dev_jwt_access_secret_change_in_production_32_chars_min',
+    'your_super_secret_jwt_key_min_32_characters',
+];
+
+if (env.isProduction && PLACEHOLDER_SECRETS.includes(env.JWT_ACCESS_SECRET)) {
+    throw new Error(
+        'JWT_ACCESS_SECRET is still set to a public placeholder. Set a unique random secret in production.',
+    );
+}
+
+// Production is HTTPS, so refresh cookies are always Secure there even if the
+// explicit env var is omitted. Local/dev can opt in with COOKIE_SECURE=true.
+export const cookieSecure = env.COOKIE_SECURE || env.isProduction;
+
+// Browsers silently discard `SameSite=None` cookies that are not `Secure`,
+// which would break refresh in a split-origin deployment with no visible cause.
+if (env.COOKIE_SAME_SITE === 'none' && !cookieSecure) {
+    throw new Error(
+        'COOKIE_SAME_SITE=none requires a Secure cookie. Set COOKIE_SECURE=true or run behind HTTPS in production.',
+    );
+}

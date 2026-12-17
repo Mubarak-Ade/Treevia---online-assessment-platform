@@ -78,4 +78,14 @@ export class AttemptController {
             next(error);
         }
     };
+
+    getStudentAttempt = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+
+            const result = await this.attemptService.getStudentCurrentAssessment(req.body);
+            res.status(200).json(result);
+        } catch (error) {
+            next(error);
+        }
+    };
 }

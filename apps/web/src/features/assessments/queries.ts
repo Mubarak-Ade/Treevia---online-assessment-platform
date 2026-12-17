@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { assessmentApi, Participant } from "./assessment.api"
+import { assessmentApi, AssessmentLookup, Participant } from "./assessment.api"
 import { Assessment } from "./types"
 import { AssessmentInput } from "@treevia/validation"
 import { toast } from "sonner"
@@ -8,6 +8,7 @@ export const assessmentKeys = {
     all: ['assessments'] as const,
     byId: (id: string) => ['assessments', id] as const,
     participants: (id: string) => ['assessments', id, 'participants'] as const,
+    byCode: (joinCode: string) => ['assessments', joinCode] as const
 }
 
 export const useAssessments = () => {
@@ -105,5 +106,13 @@ export const useParticipants = (assessmentId: string) => {
         queryKey: assessmentKeys.participants(assessmentId),
         queryFn: () => assessmentApi.getParticipants(assessmentId),
         enabled: !!assessmentId,
+    })
+}
+
+export const useLookupAssessmentByCode = (joinCode: string) => {
+    return useQuery<AssessmentLookup>({
+        queryKey: assessmentKeys.byCode(joinCode),
+        queryFn: () => assessmentApi.lookupByJoinCode(joinCode),
+        enabled: !!joinCode,
     })
 }

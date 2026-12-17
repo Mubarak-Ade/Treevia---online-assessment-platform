@@ -17,6 +17,8 @@
         "db:generate": "pnpm --filter @treevia/api db:generate",
         "db:migrate": "pnpm --filter @treevia/api db:migrate",
         "db:migrate:test": "pnpm --filter @treevia/api db:migrate:test",
+        "db:seed": "pnpm --filter @treevia/api db:seed",
+        "db:seed:test": "pnpm --filter @treevia/api db:seed:test",
         "format": "prettier --write ."
     },
     "devDependencies": {

@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { attemptApi } from "./attempt.api"
 import { Attempt, AttemptDetail, CreateAttemptPayload, SaveAnswerPayload } from "./types"
 import { toast } from "sonner"
+import { attemptStore } from "./store"
 
 export const attemptKeys = {
     byId: (id: string) => ['attempts', id] as const,
@@ -13,7 +14,12 @@ export const attemptKeys = {
 export const useCreateAttempt = () => {
     return useMutation<Attempt, Error, CreateAttemptPayload>({
         mutationFn: attemptApi.create,
+        onSuccess: (data) => {
+            attemptStore.getState().setToken(data.token)
+        },
         onError: (error) => {
+            console.log(error);
+            
             toast.error(error.message || "Failed to create attempt")
         }
     })

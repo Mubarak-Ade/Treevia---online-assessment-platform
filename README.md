@@ -53,7 +53,7 @@ contracts and validation.
 │   │       ├── app/          Express app, routes, middleware wiring
 │   │       ├── config/       Environment validation (envalid)
 │   │       ├── modules/      auth, assessments, questions, attempts, grading, analytics
-│   │       ├── scripts/      Migration runner with error reporting
+│   │       ├── scripts/      Migration runner with error reporting + seed script
 │   │       ├── shared/       DB schema, errors, logger, mail, middleware, utils
 │   │       └── tests/        Vitest integration tests
 │   └── web/                  React SPA
@@ -152,7 +152,16 @@ WEB_PORT=5173
 pnpm db:migrate
 ```
 
-### 5. Start both apps
+### 5. (Optional) Load demo data
+
+```bash
+pnpm db:seed
+```
+
+This adds educators, assessments, questions, attempts, and answers to the development
+database. See [Seed data](#seed-data) for the credentials and exact behaviour.
+
+### 6. Start both apps
 
 ```bash
 pnpm dev
@@ -226,6 +235,8 @@ Run from the repository root:
 | `pnpm db:generate` | Generate a migration from the Drizzle schema |
 | `pnpm db:migrate` | Apply migrations to the development database |
 | `pnpm db:migrate:test` | Apply migrations to the test database |
+| `pnpm db:seed` | Load demo data into the development database |
+| `pnpm db:seed:test` | Load demo data into the test database |
 | `pnpm db:up` / `db:down` / `db:logs` | Docker Compose helpers (require a compose file) |
 
 API-local extras:
@@ -273,6 +284,40 @@ pnpm db:migrate
 Migrations execute in one transaction per run, so a failed run leaves the database
 unchanged. Do not edit a migration after it has been applied — generate a new one.
 The runner warns when an applied file's hash no longer matches the database.
+
+## Seed data
+
+`pnpm db:seed` preloads a realistic demo dataset into the development database:
+
+| Table | Rows |
+| --- | --- |
+| `users` | 12 (1 admin + 11 educators) |
+| `assessments` | 60 (14 draft, 36 published, 10 closed) |
+| `questions` | ~520 (MCQ + true/false, positions ordered) |
+| `question_options` | ~1,800 (exactly one correct option per question) |
+| `attempts` | ~1,150 (in progress, submitted, graded) |
+| `attempt_answers` | ~8,300 (always matching an option of the same question) |
+
+Sign in with any seeded account:
+
+```
+admin@seed.treevia.local      / SeedPass123!
+educator1@seed.treevia.local  / SeedPass123!
+…through educator11@seed.treevia.local
+```
+
+How it behaves:
+
+- It replaces **only its own data**: users whose email ends in `@seed.treevia.local`
+  and assessments titled `[Seed] …`, plus their questions, options, attempts, and
+  answers. Manually created records are never deleted.
+- IDs and content are deterministic, so running it twice produces the same rows instead
+  of duplicates.
+- It refuses to run with `NODE_ENV=production`, and refuses test seeds when the target
+  database name does not contain `test`.
+- `pnpm db:seed:test` loads the same dataset into `treevia_test_db`, which is useful for
+  exercising the UI against realistic data.
+- Row counts live in the `COUNTS` object at the top of `apps/api/src/scripts/seed.ts`.
 
 ## Testing
 

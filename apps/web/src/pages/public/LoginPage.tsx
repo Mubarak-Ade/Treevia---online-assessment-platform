@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Mail, Lock, ArrowRight, GraduationCap } from 'lucide-react';
@@ -16,13 +16,12 @@ export function LoginPage() {
         resolver: zodResolver(loginSchema),
     });
 
-    const navigate = useNavigate()
-
     const { mutate: login, isPending, error } = useLogin();
 
+    // Navigation happens in useLogin's onSuccess, i.e. only once the API has
+    // accepted the credentials and the token/user are stored.
     const onSubmit = (data: LoginFormValues) => {
         login(data);
-        navigate("/dashboard")
     };
 
 

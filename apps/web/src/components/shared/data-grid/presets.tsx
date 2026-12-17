@@ -64,7 +64,7 @@ export const shadcnTableSlots: DataGridSlots = {
  * Standard Treevia Tailwind classNames preset layered on top of shadcn Table primitives.
  */
 export const treeviaDataGridClassNames: DataGridClassNames = {
-    root: 'rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs',
+    root: 'rounded-xl border border-ring bg-white overflow-hidden shadow-2xs',
     thead: 'bg-slate-50/80 border-b border-slate-200',
     headerRow: 'hover:bg-transparent',
     th: 'px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider',

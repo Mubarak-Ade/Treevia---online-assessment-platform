@@ -21,6 +21,22 @@ import {
     SanitizedUser,
 } from './types.js';
 
+/**
+ * Equalizes login timing for unknown emails. Without this, "user not found"
+ * returns before any password hash is computed and leaks which emails exist.
+ */
+let dummyHashPromise: Promise<string> | undefined;
+function getDummyHash(): Promise<string> {
+    dummyHashPromise ??= hashPassword(generateSecureToken(16));
+    return dummyHashPromise;
+}
+
+/**
+ * Two tabs refreshing at the same instant are a benign race, not token theft.
+ * A CAS loser older than this window is treated as suspicious.
+ */
+const CONCURRENT_REFRESH_GRACE_MS = 10_000;
+
 export class AuthService {
     private authRepository: IAuthRepository;
     private sessionRepository: ISessionRepository;
@@ -57,13 +73,25 @@ export class AuthService {
         const passwordHash = await hashPassword(data.password);
         const userId = uuid();
 
-        const user = await this.authRepository.create({
-            id: userId,
-            name: data.name,
-            email: data.email,
-            passwordHash,
-            role: 'educator',
-        });
+        // `existsByEmail` above is only a fast path; the unique index is the
+        // real guarantee. Convert a concurrent-create violation into the same
+        // 409 the caller expects instead of leaking a 500.
+        const user = await this.authRepository
+            .create({
+                id: userId,
+                name: data.name,
+                email: data.email,
+                passwordHash,
+                role: 'educator',
+            })
+            .catch((error: unknown) => {
+                if ((error as { code?: string }).code === '23505') {
+                    throw new ConflictError(
+                        'An account with this email address already exists',
+                    );
+                }
+                throw error;
+            });
 
         const rawRefreshToken = generateSecureToken(32);
         const refreshTokenHash = hashToken(rawRefreshToken);
@@ -98,14 +126,18 @@ export class AuthService {
      */
     async login(data: LoginDTO, clientMeta: ClientMeta = {}): Promise<AuthResult> {
         const user = await this.authRepository.findByEmail(data.email);
-        if (!user) {
+
+        // Always run a hash comparison — even for an unknown email — so the
+        // response time does not distinguish "no account" from "wrong password".
+        const storedHash = user?.passwordHash ?? (await getDummyHash());
+        const isValidPassword = await verifyPassword(data.password, storedHash);
+
+        if (!user || !isValidPassword) {
             throw new UnauthorizedError('Invalid email or password');
         }
 
-        const isValidPassword = await verifyPassword(data.password, user.passwordHash);
-        if (!isValidPassword) {
-            throw new UnauthorizedError('Invalid email or password');
-        }
+        // Opportunistic cleanup; no scheduler is required for the MVP.
+        await this.sessionRepository.deleteExpired();
 
         const rawRefreshToken = generateSecureToken(32);
         const refreshTokenHash = hashToken(rawRefreshToken);
@@ -163,7 +195,34 @@ export class AuthService {
             Date.now() + env.REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
         );
 
-        await this.sessionRepository.updateTokenHash(session.id, newRefreshTokenHash, newExpiresAt);
+        // Compare-and-swap: only the request that still holds the current
+        // token may rotate it. Without this, two concurrent refreshes both
+        // succeed and one client is silently left with a dead token.
+        const rotated = await this.sessionRepository.rotateTokenHash(
+            session.id,
+            tokenHash,
+            newRefreshTokenHash,
+            newExpiresAt,
+        );
+
+        if (!rotated) {
+            // The token was rotated between our read and write. A near-
+            // simultaneous refresh from another tab is a benign race; a stale
+            // CAS loser is treated as a theft signal, so revoke the user's
+            // other sessions.
+            const current = await this.sessionRepository.findById(session.id);
+            const rotatedRecently =
+                current?.updatedAt != null &&
+                Date.now() - current.updatedAt.getTime() < CONCURRENT_REFRESH_GRACE_MS;
+
+            if (!rotatedRecently) {
+                await this.sessionRepository.revokeAllByUserId(session.userId);
+            }
+
+            throw new UnauthorizedError(
+                'Session is invalid or has expired. Please log in again.',
+            );
+        }
 
         const accessToken = await createAccessToken({
             sub: user.id,

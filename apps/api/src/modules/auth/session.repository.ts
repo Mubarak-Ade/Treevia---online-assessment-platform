@@ -43,17 +43,33 @@ export class SessionRepository implements ISessionRepository {
     /**
      * Rotates the refresh token hash and updates expiration for an existing session.
      */
-    async updateTokenHash(id: string, tokenHash: string, expiresAt: Date): Promise<Session | null> {
-        const [updated] = await db
+    /**
+     * Compare-and-swap rotation: only succeeds when the row still carries the
+     * token the caller presented. This is what makes a refresh token single-use
+     * under concurrency — two simultaneous requests cannot both rotate it.
+     */
+    async rotateTokenHash(
+        id: string,
+        expectedTokenHash: string,
+        tokenHash: string,
+        expiresAt: Date,
+    ): Promise<boolean> {
+        const rows = await db
             .update(sessions)
             .set({
                 refreshTokenHash: tokenHash,
                 expiresAt,
                 updatedAt: new Date(),
             })
-            .where(eq(sessions.id, id))
-            .returning();
-        return updated ?? null;
+            .where(
+                and(
+                    eq(sessions.id, id),
+                    eq(sessions.refreshTokenHash, expectedTokenHash),
+                    isNull(sessions.revokedAt),
+                ),
+            )
+            .returning({ id: sessions.id });
+        return rows.length > 0;
     }
 
     /**

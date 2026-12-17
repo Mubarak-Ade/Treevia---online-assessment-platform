@@ -1,11 +1,14 @@
-import { tokenStore } from '@/lib/utils/token';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
+
+import { tokenStore } from '@/lib/utils/token';
 import { authApi } from './auth.api';
 import { LoginInput, RegisterInput } from './types';
 import { authKeys } from './queries';
 import { useAuth } from './auth.hook';
 
 export function useLogin() {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { setAuthenticatedUser } = useAuth();
 
@@ -15,15 +18,21 @@ export function useLogin() {
         onSuccess: (data) => {
             tokenStore.set(data.accessToken);
 
-            setAuthenticatedUser(data.user);
+            setAuthenticatedUser(data.user, data.accessToken);
 
             queryClient.setQueryData(authKeys.me(), data.user);
+
+            // Navigate only after the credentials are accepted; navigating
+            // from the submit handler sent failed logins to /dashboard too.
+            navigate('/dashboard', { replace: true });
         },
     });
 }
 
 export function useRegister() {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const { setAuthenticatedUser } = useAuth();
 
     return useMutation({
         mutationFn: (input: RegisterInput) => authApi.register(input),
@@ -35,46 +44,39 @@ export function useRegister() {
             tokenStore.set(data.accessToken);
 
             /**
+             * Registration signs the new educator in, exactly like login.
+             */
+            setAuthenticatedUser(data.user, data.accessToken);
+
+            /**
              * Put the authenticated user into
              * TanStack Query immediately.
              */
             queryClient.setQueryData(authKeys.me(), data.user);
+
+            navigate('/dashboard', { replace: true });
         },
     });
 }
 
 export function useLogout() {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const { logout: resetAuth } = useAuth();
+
+    const clearLocalSession = () => {
+        tokenStore.clear();
+        resetAuth();
+        queryClient.clear();
+        navigate('/login', { replace: true });
+    };
 
     return useMutation({
         mutationFn: authApi.logout,
 
-        onSuccess: () => {
-            /**
-             * Remove access token from memory.
-             */
-            tokenStore.clear();
-
-            /**
-             * Remove private server state.
-             */
-            queryClient.removeQueries({
-                queryKey: authKeys.all,
-            });
-
-            /**
-             * Remove other user-specific queries.
-             *
-             * If you later have:
-             *
-             * ['courses']
-             * ['attempts']
-             * ['analytics']
-             *
-             * you should clear those too.
-             */
-            queryClient.clear();
-            window.location.href = '/login';
-        },
+        // Signing out is local-first: a dead/expired cookie must not strand the
+        // user in an authenticated-looking shell.
+        onSuccess: clearLocalSession,
+        onError: clearLocalSession,
     });
 }

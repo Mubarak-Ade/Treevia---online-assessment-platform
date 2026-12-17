@@ -6,61 +6,50 @@ import { Input } from '@/components/ui/input';
 import { attemptApi } from '@/features/attempts/attempt.api';
 import { assessmentApi, type AssessmentLookup } from '@/features/assessments/assessment.api';
 import { Loader2, AlertCircle, ArrowRight, BookOpen, Clock, CheckCircle2 } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { createAttemptSchema } from '@treevia/validation';
+import { CreateAttemptPayload, useCreateAttempt } from '@/features/attempts';
+import { InputField } from '@/components/shared/InputField';
+import { useLookupAssessmentByCode } from '@/features/assessments/queries';
 
 export function ParticipantDetailsPage() {
     const { joinCode = '' } = useParams();
     const navigate = useNavigate();
 
-    const [assessment, setAssessment] = React.useState<AssessmentLookup | null>(null);
-    const [loading, setLoading] = React.useState(true);
-    const [error, setError] = React.useState<string | null>(null);
+    const {
+        register,
+        handleSubmit,
+        formState: { errors },
+        setError,
+    } = useForm({ resolver: zodResolver(createAttemptSchema.omit({ assessmentId: true })) });
 
-    const [name, setName] = React.useState('');
-    const [studentId, setStudentId] = React.useState('');
-    const [submitting, setSubmitting] = React.useState(false);
-    const [submitError, setSubmitError] = React.useState<string | null>(null);
+    // const [error, setError] = React.useState<string | null>(null);
 
-    React.useEffect(() => {
-        if (!joinCode) {
-            setError('No join code provided');
-            setLoading(false);
-            return;
-        }
+    const createAttempt = useCreateAttempt();
+    const submitting = createAttempt.isPending;
+    const { data: assessment, isLoading: loading } = useLookupAssessmentByCode(joinCode);
 
-        assessmentApi.lookupByJoinCode(joinCode)
-            .then((data) => {
-                setAssessment(data);
-                setLoading(false);
-            })
-            .catch((err) => {
-                const message = err.response?.data?.error?.message || 'Assessment not found or not available';
-                setError(message);
-                setLoading(false);
-            });
-    }, [joinCode]);
+    const onSubmit = (data: Omit<CreateAttemptPayload, "assessmentId">) => {
+        // if (!assessment || !data.studentName.trim() || !data.studentEmail.trim()) return;
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!assessment || !name.trim() || !studentId.trim()) return;
 
-        setSubmitting(true);
-        setSubmitError(null);
-
-        try {
-            const attempt = await attemptApi.create({
-                assessmentId: assessment.id,
-                studentName: name.trim(),
-                studentId: studentId.trim(),
-                studentEmail: `${studentId.trim()}@student.local`,
-            });
-            localStorage.setItem(`attempt_token_${attempt.id}`, attempt.token);
-            navigate(`/join/${joinCode}/instructions`, { state: { attemptId: attempt.id } });
-        } catch (err: any) {
-            const message = err.response?.data?.error?.message || 'Failed to start assessment. Please try again.';
-            setSubmitError(message);
-            setSubmitting(false);
-        }
+        createAttempt.mutate(
+            { ...data, assessmentId: assessment?.id as string },
+            {
+                onSuccess: (attempt) => {
+                    navigate(`/join/${joinCode}/instructions`, {
+                        state: { attemptId: attempt.id },
+                    });
+                },
+                onError: (err) => {
+                    const message = err.message || 'Failed to start assessment. Please try again.';
+                    setError('root', { message });
+                },
+            },
+        );
     };
+
 
     if (loading) {
         return (
@@ -72,8 +61,9 @@ export function ParticipantDetailsPage() {
             </div>
         );
     }
+    
 
-    if (error || !assessment) {
+    if (errors.root || !assessment) {
         return (
             <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center px-4">
                 <div className="w-full max-w-md space-y-6">
@@ -84,9 +74,15 @@ export function ParticipantDetailsPage() {
                         <div className="mx-auto w-12 h-12 rounded-2xl bg-red-100/70 flex items-center justify-center">
                             <AlertCircle className="w-6 h-6 text-red-600" />
                         </div>
-                        <h1 className="text-xl font-bold tracking-tight text-slate-900">Assessment Not Found</h1>
-                        <p className="text-sm text-slate-500">{error}</p>
-                        <Button variant="outline" onClick={() => navigate('/join')} className="w-full">
+                        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                            {errors.root ? errors.root.message : "Assessment Not Found"}
+                        </h1>
+                        <p className="text-sm text-slate-500">{errors.root?.message}</p>
+                        <Button
+                            variant="outline"
+                            onClick={() => navigate('/join')}
+                            className="w-full"
+                        >
                             Try Another Code
                         </Button>
                     </div>
@@ -129,57 +125,48 @@ export function ParticipantDetailsPage() {
 
                 {/* Student Info Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                    <h1 className="text-lg font-bold text-slate-900 mb-1">
-                        Student Information
-                    </h1>
+                    <h1 className="text-lg font-bold text-slate-900 mb-1">Student Information</h1>
                     <p className="text-xs text-slate-500 mb-5">
                         Please enter your details exactly as they appear on your student ID card.
                     </p>
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700 block">
-                                Full Name
-                            </label>
-                            <Input
-                                type="text"
-                                required
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="e.g., Jane Doe"
-                                autoFocus
-                                className="h-11 text-sm bg-white border-slate-200 focus-visible:border-emerald-700"
-                                disabled={submitting}
-                            />
-                        </div>
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                        <InputField
+                            type="text"
+                            label="Full Name"
+                            placeholder="e.g., Jane Doe"
+                            disabled={submitting}
+                            errors={errors.studentName}
+                            {...register('studentName')}
+                        />
+                        <InputField
+                            type="text"
+                            label="Student ID"
+                            placeholder="e.g., 12345678"
+                            disabled={submitting}
+                            errors={errors.studentId}
+                            {...register('studentId')}
+                        />
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700 block">
-                                Student ID
-                            </label>
-                            <Input
-                                type="text"
-                                required
-                                value={studentId}
-                                onChange={(e) => setStudentId(e.target.value)}
-                                placeholder="e.g., 12345678"
-                                className="h-11 text-sm bg-white border-slate-200 focus-visible:border-emerald-700"
-                                disabled={submitting}
-                            />
-                        </div>
+                        <InputField
+                            type="email"
+                            label="Email Address"
+                            placeholder="e.g., jane@gmail.com"
+                            disabled={submitting}
+                            errors={errors.studentEmail}
+                            {...register('studentEmail')}
+                        />
 
                         <div className="flex items-center gap-2 text-xs text-slate-500">
                             <CheckCircle2 className="w-3.5 h-3.5 text-slate-400" />
                             <span>Used to record your final grade.</span>
                         </div>
 
-                        {submitError && (
-                            <p className="text-sm text-red-600">{submitError}</p>
-                        )}
+                        {errors.root && <p className="text-sm text-red-600">{errors.root}</p>}
 
                         <Button
                             type="submit"
-                            disabled={!name.trim() || !studentId.trim() || submitting}
+                            // disabled={submitting}
                             className="w-full h-11 bg-emerald-800 hover:bg-emerald-900 text-white font-semibold rounded-lg shadow-xs gap-2 transition-all"
                         >
                             {submitting ? (

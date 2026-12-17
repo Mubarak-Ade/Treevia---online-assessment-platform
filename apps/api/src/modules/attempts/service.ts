@@ -72,12 +72,24 @@ export class AttemptService {
     }
 
     private async assertTimeNotExpired(attempt: Attempt): Promise<void> {
-        const durationMs = (await this.getAssessmentDurationMinutes(attempt.assessmentId)) * 60 * 1000;
+        const durationMs =
+            (await this.getAssessmentDurationMinutes(attempt.assessmentId)) * 60 * 1000;
         const elapsed = Date.now() - new Date(attempt.startedAt).getTime();
         if (elapsed > durationMs) {
             await this.attemptRepository.updateStatus(attempt.id, 'SUBMITTED');
             throw new GoneError('Time has expired — attempt was auto-submitted');
         }
+    }
+
+    async getStudentCurrentAssessment(data: { studentId: string; assessmentId: string }) {
+        const assessment = await this.attemptRepository.findByAssessmentAndStudent(
+            data.assessmentId,
+            data.studentId,
+        );
+
+        console.log(assessment);
+
+        return assessment;
     }
 
     async createAttempt(data: {
@@ -98,8 +110,15 @@ export class AttemptService {
             data.assessmentId,
             data.studentId,
         );
+
         if (existing) {
-            throw new ConflictError('You have already started this assessment');
+            if (existing.status !== 'IN_PROGRESS') {
+                throw new ConflictError('Attempt has already been submitted');
+            }
+            const token = this.generateToken(); // new raw token
+            const tokenHash = this.hashToken(token);
+            await this.attemptRepository.updateToken(existing.id, tokenHash); // persist new hash
+            return { ...existing, token }; // hand raw token to client
         }
 
         const token = this.generateToken();
@@ -112,6 +131,8 @@ export class AttemptService {
             studentEmail: data.studentEmail,
             token: tokenHash,
         });
+
+        console.log(tokenHash);
 
         return { ...attempt, token };
     }
@@ -177,7 +198,11 @@ export class AttemptService {
         return map;
     }
 
-    async saveAnswer(attemptId: string, questionId: string, selectedOptionId: string): Promise<void> {
+    async saveAnswer(
+        attemptId: string,
+        questionId: string,
+        selectedOptionId: string,
+    ): Promise<void> {
         const attempt = await this.attemptRepository.findById(attemptId);
         if (!attempt) throw new NotFoundError('Attempt not found');
         this.assertInProgress(attempt);
@@ -201,7 +226,10 @@ export class AttemptService {
         });
     }
 
-    async bulkSaveAnswers(attemptId: string, answers: { questionId: string; selectedOptionId: string }[]): Promise<void> {
+    async bulkSaveAnswers(
+        attemptId: string,
+        answers: { questionId: string; selectedOptionId: string }[],
+    ): Promise<void> {
         const attempt = await this.attemptRepository.findById(attemptId);
         if (!attempt) throw new NotFoundError('Attempt not found');
         this.assertInProgress(attempt);
@@ -212,11 +240,17 @@ export class AttemptService {
 
         for (const answer of answers) {
             if (!questionIds.has(answer.questionId)) {
-                throw new BadRequestError(`Question ${answer.questionId} does not belong to this assessment`);
+                throw new BadRequestError(
+                    `Question ${answer.questionId} does not belong to this assessment`,
+                );
             }
-            const options = await this.questionRepository.findOptionsByQuestionId(answer.questionId);
+            const options = await this.questionRepository.findOptionsByQuestionId(
+                answer.questionId,
+            );
             if (!options.some((o) => o.id === answer.selectedOptionId)) {
-                throw new BadRequestError(`Option ${answer.selectedOptionId} does not belong to question ${answer.questionId}`);
+                throw new BadRequestError(
+                    `Option ${answer.selectedOptionId} does not belong to question ${answer.questionId}`,
+                );
             }
         }
 

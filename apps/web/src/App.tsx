@@ -1,8 +1,8 @@
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { QueryProvider } from './app/providers';
+import { AuthProvider } from './app/providers/AuthProvider';
 import { BrowserRouter } from 'react-router';
 import { ThemeProvider } from 'next-themes';
-import { AuthProvider } from './features/auth/auth.context';
 import { routes } from './app/router/routes';
 
 export default function App() {
@@ -10,11 +10,11 @@ export default function App() {
         <ErrorBoundary>
             <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
                 <QueryProvider>
-                    <AuthProvider>
-                        <BrowserRouter>
+                    <BrowserRouter>
+                        <AuthProvider>
                             {routes}
-                        </BrowserRouter>
-                    </AuthProvider>
+                        </AuthProvider>
+                    </BrowserRouter>
                 </QueryProvider>
             </ThemeProvider>
         </ErrorBoundary>

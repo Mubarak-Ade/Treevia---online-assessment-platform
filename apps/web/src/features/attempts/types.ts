@@ -1,3 +1,6 @@
+import { createAttemptSchema } from "@treevia/validation";
+import z from "zod";
+
 export interface Attempt {
     id: string;
     assessmentId: string;
@@ -35,12 +38,7 @@ export interface AttemptQuestion {
     options: { id: string; text: string }[];
 }
 
-export interface CreateAttemptPayload {
-    assessmentId: string;
-    studentName: string;
-    studentId: string;
-    studentEmail: string;
-}
+export type CreateAttemptPayload = z.infer<typeof createAttemptSchema>
 
 export interface SaveAnswerPayload {
     questionId: string;

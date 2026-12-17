@@ -11,7 +11,6 @@ import {
     GraduationCap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAuthStore } from '@/features/auth/authStore';
 import { useLogout } from '@/features/auth/useAuthMutations';
 import { useAuth } from '@/features/auth/auth.hook';
 

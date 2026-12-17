@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import {
     attempts,
@@ -135,7 +135,7 @@ export class AttemptRepository implements IAttemptRepository {
             .select()
             .from(attempts)
             .where(eq(attempts.assessmentId, assessmentId))
-            .orderBy(attempts.createdAt);
+            .orderBy(desc(attempts.createdAt));
     }
 
     async findExpiredInProgress(cutoffMs: number): Promise<Attempt[]> {
@@ -149,5 +149,9 @@ export class AttemptRepository implements IAttemptRepository {
                     sql`${attempts.startedAt} < ${cutoff}`
                 )
             );
+    }
+    async updateToken(attemptId: string, tokenHash: string): Promise<Attempt | null> {
+        const [result] = await db.update(attempts).set({token: tokenHash}).where(eq(attempts.id, attemptId)).returning()
+        return result
     }
 }
