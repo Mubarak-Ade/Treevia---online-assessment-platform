@@ -1,0 +1,782 @@
+{
+    "$comment": "Treevia seed assessments. `creator` references a `key` from users.json. `joinCode` is optional — when omitted (or already taken) the loader invents a free one. `answers` is an array aligned with `questions`: the index of the chosen option, or null when the student has not answered that question yet.",
+    "assessments": [
+        {
+            "key": "dbms-midterm",
+            "title": "Database Management Systems — Midterm",
+            "description": "Normalisation, keys, constraints and SQL aggregation.",
+            "status": "published",
+            "durationMinutes": 45,
+            "joinCode": "DBMS42",
+            "creator": "educator-1",
+            "createdDaysAgo": 40,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which normal form removes partial dependencies on a composite primary key?",
+                    "points": 2,
+                    "options": [
+                        { "text": "First normal form", "correct": false },
+                        { "text": "Second normal form", "correct": true },
+                        { "text": "Third normal form", "correct": false },
+                        { "text": "Boyce–Codd normal form", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which SQL clause filters rows after grouping has been applied?",
+                    "points": 2,
+                    "options": [
+                        { "text": "WHERE", "correct": false },
+                        { "text": "HAVING", "correct": true },
+                        { "text": "ORDER BY", "correct": false },
+                        { "text": "DISTINCT", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What does a primary key guarantee?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Uniqueness and non-nullness", "correct": true },
+                        { "text": "Uniqueness only", "correct": false },
+                        { "text": "Non-nullness only", "correct": false },
+                        { "text": "Referential integrity", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "A foreign key column may contain NULL values.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "The SQL DELETE statement removes the table definition.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": false },
+                        { "text": "False", "correct": true }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which of these is a document-oriented NoSQL database?",
+                    "points": 2,
+                    "options": [
+                        { "text": "PostgreSQL", "correct": false },
+                        { "text": "MongoDB", "correct": true },
+                        { "text": "MySQL", "correct": false },
+                        { "text": "SQLite", "correct": false }
+                    ]
+                }
+            ],
+            "attempts": [
+                {
+                    "studentName": "Amina Bello",
+                    "studentId": "CST/22/SWE/00825",
+                    "studentEmail": "a.bello@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 20,
+                    "submittedDaysAgo": 20,
+                    "answers": [1, 1, 0, 0, 1, 1]
+                },
+                {
+                    "studentName": "Chinedu Eze",
+                    "studentId": "CST/22/SWE/00914",
+                    "studentEmail": "c.eze@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 20,
+                    "submittedDaysAgo": 20,
+                    "answers": [1, 0, 0, 0, 1, 1]
+                },
+                {
+                    "studentName": "Halima Sani",
+                    "studentId": "CST/22/SWE/01002",
+                    "studentEmail": "h.sani@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 19,
+                    "submittedDaysAgo": 19,
+                    "answers": [1, 1, 2, 0, 1, 0]
+                },
+                {
+                    "studentName": "Ibrahim Danjuma",
+                    "studentId": "CST/22/SWE/01117",
+                    "studentEmail": "i.danjuma@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 19,
+                    "submittedDaysAgo": 18,
+                    "answers": [0, 1, 0, 1, 1, 1]
+                },
+                {
+                    "studentName": "Grace Osei",
+                    "studentId": "CST/22/SWE/01240",
+                    "studentEmail": "g.osei@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 18,
+                    "submittedDaysAgo": 18,
+                    "answers": [1, 1, 0, 0, 1, 1]
+                },
+                {
+                    "studentName": "Yusuf Abubakar",
+                    "studentId": "CST/22/SWE/01305",
+                    "studentEmail": "y.abubakar@student.buk.edu.ng",
+                    "status": "IN_PROGRESS",
+                    "startedDaysAgo": 1,
+                    "answers": [1, 1, null, null, null, null]
+                },
+                {
+                    "studentName": "Zainab Lawal",
+                    "studentId": "CST/22/SWE/01388",
+                    "studentEmail": "z.lawal@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 17,
+                    "submittedDaysAgo": 17,
+                    "answers": [1, 0, 0, 0, 0, 1]
+                },
+                {
+                    "studentName": "Peter Okonkwo",
+                    "studentId": "CST/22/SWE/01452",
+                    "studentEmail": "p.okonkwo@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 16,
+                    "submittedDaysAgo": 16,
+                    "answers": [1, 1, 0, 1, 1, 1]
+                }
+            ]
+        },
+        {
+            "key": "data-structures-quiz-1",
+            "title": "Data Structures — Quiz 1",
+            "description": "Linear structures, search complexity and hashing.",
+            "status": "published",
+            "durationMinutes": 20,
+            "joinCode": "DSTRQ1",
+            "creator": "educator-2",
+            "createdDaysAgo": 28,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which data structure follows first-in, first-out (FIFO) order?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Queue", "correct": true },
+                        { "text": "Stack", "correct": false },
+                        { "text": "Binary tree", "correct": false },
+                        { "text": "Hash table", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What is the average time complexity of binary search on a sorted array?",
+                    "points": 2,
+                    "options": [
+                        { "text": "O(log n)", "correct": true },
+                        { "text": "O(n)", "correct": false },
+                        { "text": "O(n log n)", "correct": false },
+                        { "text": "O(1)", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which data structure uses a hash function to map keys to buckets?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Linked list", "correct": false },
+                        { "text": "Hash table", "correct": true },
+                        { "text": "Heap", "correct": false },
+                        { "text": "Trie", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What is the time complexity of reading an array element by index?",
+                    "points": 1,
+                    "options": [
+                        { "text": "O(1)", "correct": true },
+                        { "text": "O(log n)", "correct": false },
+                        { "text": "O(n)", "correct": false },
+                        { "text": "O(n²)", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "A stack follows last-in, first-out (LIFO) order.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "A primary key may contain duplicate values.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": false },
+                        { "text": "False", "correct": true }
+                    ]
+                }
+            ],
+            "attempts": [
+                {
+                    "studentName": "Daniel Mwangi",
+                    "studentId": "CST/22/SWE/00871",
+                    "studentEmail": "d.mwangi@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 14,
+                    "submittedDaysAgo": 14,
+                    "answers": [0, 0, 1, 0, 0, 1]
+                },
+                {
+                    "studentName": "Fatima Zahra",
+                    "studentId": "CST/22/SWE/00955",
+                    "studentEmail": "f.zahra@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 14,
+                    "submittedDaysAgo": 14,
+                    "answers": [0, 1, 1, 0, 0, 1]
+                },
+                {
+                    "studentName": "Kelechi Nwankwo",
+                    "studentId": "CST/22/SWE/01066",
+                    "studentEmail": "k.nwankwo@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 13,
+                    "submittedDaysAgo": 13,
+                    "answers": [1, 0, 1, 0, 1, 1]
+                },
+                {
+                    "studentName": "Maryam Abdullahi",
+                    "studentId": "CST/22/SWE/01183",
+                    "studentEmail": "m.abdullahi@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 13,
+                    "submittedDaysAgo": 12,
+                    "answers": [0, 0, 1, 1, 0, 0]
+                },
+                {
+                    "studentName": "Samuel Ojo",
+                    "studentId": "CST/22/SWE/01277",
+                    "studentEmail": "s.ojo@student.buk.edu.ng",
+                    "status": "IN_PROGRESS",
+                    "startedDaysAgo": 2,
+                    "answers": [0, null, null, null, null, null]
+                },
+                {
+                    "studentName": "Blessing Etim",
+                    "studentId": "CST/22/SWE/01344",
+                    "studentEmail": "b.etim@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 12,
+                    "submittedDaysAgo": 12,
+                    "answers": [0, 0, 1, 0, 0, 1]
+                }
+            ]
+        },
+        {
+            "key": "operating-systems-unit",
+            "title": "Operating Systems — Unit Assessment",
+            "description": "Processes, concurrency, virtualisation and deployment basics.",
+            "status": "published",
+            "durationMinutes": 30,
+            "joinCode": "OSUNIT",
+            "creator": "educator-3",
+            "createdDaysAgo": 22,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which statement best describes a deadlock?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Processes wait on each other indefinitely", "correct": true },
+                        { "text": "A process finishes before its deadline", "correct": false },
+                        { "text": "A cache entry expires", "correct": false },
+                        { "text": "A query returns too many rows", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which transport protocol is connection-oriented?",
+                    "points": 2,
+                    "options": [
+                        { "text": "UDP", "correct": false },
+                        { "text": "TCP", "correct": true },
+                        { "text": "ICMP", "correct": false },
+                        { "text": "ARP", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What is the main purpose of a load balancer?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Distribute traffic across servers", "correct": true },
+                        { "text": "Encrypt stored data", "correct": false },
+                        { "text": "Collect application logs", "correct": false },
+                        { "text": "Compile source code", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which testing level validates individual functions in isolation?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Unit testing", "correct": true },
+                        { "text": "Integration testing", "correct": false },
+                        { "text": "System testing", "correct": false },
+                        { "text": "Acceptance testing", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "Docker containers share the host operating system kernel.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "Unit tests typically run against the production database.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": false },
+                        { "text": "False", "correct": true }
+                    ]
+                }
+            ],
+            "attempts": [
+                {
+                    "studentName": "Ifeoma Chukwu",
+                    "studentId": "CST/22/SWE/00890",
+                    "studentEmail": "i.chukwu@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 10,
+                    "submittedDaysAgo": 10,
+                    "answers": [0, 1, 0, 0, 0, 1]
+                },
+                {
+                    "studentName": "Musa Garba",
+                    "studentId": "CST/22/SWE/00977",
+                    "studentEmail": "m.garba@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 10,
+                    "submittedDaysAgo": 10,
+                    "answers": [0, 1, 1, 0, 1, 1]
+                },
+                {
+                    "studentName": "Ruth Adeleke",
+                    "studentId": "CST/22/SWE/01091",
+                    "studentEmail": "r.adeleke@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 9,
+                    "submittedDaysAgo": 9,
+                    "answers": [1, 1, 0, 0, 0, 1]
+                },
+                {
+                    "studentName": "Tijani Hussain",
+                    "studentId": "CST/22/SWE/01208",
+                    "studentEmail": "t.hussain@student.buk.edu.ng",
+                    "status": "IN_PROGRESS",
+                    "startedDaysAgo": 3,
+                    "answers": [0, 1, null, null, null, null]
+                },
+                {
+                    "studentName": "Chiamaka Obiora",
+                    "studentId": "CST/22/SWE/01319",
+                    "studentEmail": "c.obiora@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 8,
+                    "submittedDaysAgo": 8,
+                    "answers": [0, 1, 0, 0, 0, 1]
+                }
+            ]
+        },
+        {
+            "key": "software-engineering-final",
+            "title": "Software Engineering — Final Exam",
+            "description": "Version control, OOP, HTTP semantics and front-end fundamentals.",
+            "status": "closed",
+            "durationMinutes": 90,
+            "joinCode": "SWENG9",
+            "creator": "educator-4",
+            "createdDaysAgo": 60,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which Git command creates a new branch and switches to it?",
+                    "points": 2,
+                    "options": [
+                        { "text": "git branch", "correct": false },
+                        { "text": "git checkout -b", "correct": true },
+                        { "text": "git merge", "correct": false },
+                        { "text": "git rebase", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which of these is a distributed version control system?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Docker", "correct": false },
+                        { "text": "Git", "correct": true },
+                        { "text": "Kubernetes", "correct": false },
+                        { "text": "Jenkins", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What is encapsulation in object-oriented programming?",
+                    "points": 2,
+                    "options": [
+                        {
+                            "text": "Bundling data and behaviour while hiding internals",
+                            "correct": true
+                        },
+                        { "text": "Inheriting from multiple classes", "correct": false },
+                        { "text": "Converting objects to JSON", "correct": false },
+                        { "text": "Running code in parallel", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which HTTP method is idempotent by definition?",
+                    "points": 2,
+                    "options": [
+                        { "text": "POST", "correct": false },
+                        { "text": "PATCH", "correct": false },
+                        { "text": "PUT", "correct": true },
+                        { "text": "TRACE", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What does CSS `display: flex` enable?",
+                    "points": 1,
+                    "options": [
+                        { "text": "Flexbox layout", "correct": true },
+                        { "text": "Grid layout", "correct": false },
+                        { "text": "Absolute positioning", "correct": false },
+                        { "text": "3D transforms", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which React hook is used to run side effects after rendering?",
+                    "points": 1,
+                    "options": [
+                        { "text": "useState", "correct": false },
+                        { "text": "useEffect", "correct": true },
+                        { "text": "useMemo", "correct": false },
+                        { "text": "useRef", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "HTTP is stateless by design.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                }
+            ],
+            "attempts": [
+                {
+                    "studentName": "Amina Bello",
+                    "studentId": "CST/22/SWE/00825",
+                    "studentEmail": "a.bello@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 45,
+                    "submittedDaysAgo": 45,
+                    "answers": [1, 1, 0, 2, 0, 1, 0]
+                },
+                {
+                    "studentName": "Chinedu Eze",
+                    "studentId": "CST/22/SWE/00914",
+                    "studentEmail": "c.eze@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 45,
+                    "submittedDaysAgo": 45,
+                    "answers": [1, 1, 0, 2, 0, 0, 0]
+                },
+                {
+                    "studentName": "Halima Sani",
+                    "studentId": "CST/22/SWE/01002",
+                    "studentEmail": "h.sani@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 44,
+                    "submittedDaysAgo": 44,
+                    "answers": [1, 0, 0, 2, 1, 1, 0]
+                },
+                {
+                    "studentName": "Ibrahim Danjuma",
+                    "studentId": "CST/22/SWE/01117",
+                    "studentEmail": "i.danjuma@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 44,
+                    "submittedDaysAgo": 43,
+                    "answers": [0, 1, 1, 2, 0, 1, 0]
+                },
+                {
+                    "studentName": "Grace Osei",
+                    "studentId": "CST/22/SWE/01240",
+                    "studentEmail": "g.osei@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 43,
+                    "submittedDaysAgo": 43,
+                    "answers": [1, 1, 0, 2, 0, 1, 0]
+                },
+                {
+                    "studentName": "Yusuf Abubakar",
+                    "studentId": "CST/22/SWE/01305",
+                    "studentEmail": "y.abubakar@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 43,
+                    "submittedDaysAgo": 43,
+                    "answers": [1, 1, 0, 1, 0, 1, 1]
+                },
+                {
+                    "studentName": "Zainab Lawal",
+                    "studentId": "CST/22/SWE/01388",
+                    "studentEmail": "z.lawal@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 42,
+                    "submittedDaysAgo": 42,
+                    "answers": [1, 1, 0, 2, 0, 1, 0]
+                },
+                {
+                    "studentName": "Peter Okonkwo",
+                    "studentId": "CST/22/SWE/01452",
+                    "studentEmail": "p.okonkwo@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 42,
+                    "submittedDaysAgo": 41,
+                    "answers": [0, 1, 0, 2, 1, 0, 0]
+                },
+                {
+                    "studentName": "Blessing Etim",
+                    "studentId": "CST/22/SWE/01344",
+                    "studentEmail": "b.etim@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 41,
+                    "submittedDaysAgo": 41,
+                    "answers": [1, 1, 0, 2, 0, 1, 0]
+                }
+            ]
+        },
+        {
+            "key": "computer-networks-practice",
+            "title": "Computer Networks — Practice Test",
+            "description": "Draft practice set on addressing, the OSI model and transport security.",
+            "status": "draft",
+            "durationMinutes": 30,
+            "joinCode": "NETPRE",
+            "creator": "educator-5",
+            "createdDaysAgo": 5,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which HTTP status code means \"Not Found\"?",
+                    "points": 2,
+                    "options": [
+                        { "text": "200", "correct": false },
+                        { "text": "301", "correct": false },
+                        { "text": "404", "correct": true },
+                        { "text": "500", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which OSI layer is responsible for routing between networks?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Data link", "correct": false },
+                        { "text": "Network", "correct": true },
+                        { "text": "Transport", "correct": false },
+                        { "text": "Application", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which of these is a valid IPv4 address?",
+                    "points": 2,
+                    "options": [
+                        { "text": "192.168.1.1", "correct": true },
+                        { "text": "256.1.1.1", "correct": false },
+                        { "text": "192.168.1", "correct": false },
+                        { "text": "10.0.0.256", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What does ACID stand for in databases?",
+                    "points": 2,
+                    "options": [
+                        {
+                            "text": "Atomicity, Consistency, Isolation, Durability",
+                            "correct": true
+                        },
+                        { "text": "Access, Control, Index, Data", "correct": false },
+                        {
+                            "text": "Aggregation, Caching, Integrity, Distribution",
+                            "correct": false
+                        },
+                        {
+                            "text": "Atomicity, Concurrency, Indexing, Durability",
+                            "correct": false
+                        }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "TLS provides encryption for data in transit.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                }
+            ],
+            "attempts": []
+        },
+        {
+            "key": "testing-qa-quiz-2",
+            "title": "Software Testing & QA — Quiz 2",
+            "description": "Test levels, test techniques and regression strategy.",
+            "status": "closed",
+            "durationMinutes": 25,
+            "joinCode": "QATST2",
+            "creator": "educator-6",
+            "createdDaysAgo": 33,
+            "questions": [
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What does indexing a database column primarily improve?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Read performance", "correct": true },
+                        { "text": "Write performance", "correct": false },
+                        { "text": "Storage usage", "correct": false },
+                        { "text": "Backup speed", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which test level verifies that modules work together correctly?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Unit testing", "correct": false },
+                        { "text": "Integration testing", "correct": true },
+                        { "text": "System testing", "correct": false },
+                        { "text": "Acceptance testing", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "What is a smoke test?",
+                    "points": 2,
+                    "options": [
+                        {
+                            "text": "A quick check that major functionality works",
+                            "correct": true
+                        },
+                        { "text": "A test that only runs at night", "correct": false },
+                        { "text": "A performance test with 1,000 users", "correct": false },
+                        { "text": "A test written only by the developer", "correct": false }
+                    ]
+                },
+                {
+                    "type": "MULTIPLE_CHOICE",
+                    "text": "Which of these is a white-box testing technique?",
+                    "points": 2,
+                    "options": [
+                        { "text": "Black-box testing", "correct": false },
+                        { "text": "Boundary value analysis", "correct": false },
+                        { "text": "Statement coverage", "correct": true },
+                        { "text": "Usability testing", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "Regression testing verifies that new changes have not broken existing behaviour.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": true },
+                        { "text": "False", "correct": false }
+                    ]
+                },
+                {
+                    "type": "TRUE_FALSE",
+                    "text": "Automated tests remove the need for exploratory testing.",
+                    "points": 1,
+                    "options": [
+                        { "text": "True", "correct": false },
+                        { "text": "False", "correct": true }
+                    ]
+                }
+            ],
+            "attempts": [
+                {
+                    "studentName": "Daniel Mwangi",
+                    "studentId": "CST/22/SWE/00871",
+                    "studentEmail": "d.mwangi@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 25,
+                    "submittedDaysAgo": 25,
+                    "answers": [0, 1, 0, 2, 0, 1]
+                },
+                {
+                    "studentName": "Fatima Zahra",
+                    "studentId": "CST/22/SWE/00955",
+                    "studentEmail": "f.zahra@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 25,
+                    "submittedDaysAgo": 25,
+                    "answers": [0, 1, 0, 2, 0, 1]
+                },
+                {
+                    "studentName": "Kelechi Nwankwo",
+                    "studentId": "CST/22/SWE/01066",
+                    "studentEmail": "k.nwankwo@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 24,
+                    "submittedDaysAgo": 24,
+                    "answers": [1, 1, 1, 2, 0, 1]
+                },
+                {
+                    "studentName": "Maryam Abdullahi",
+                    "studentId": "CST/22/SWE/01183",
+                    "studentEmail": "m.abdullahi@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 24,
+                    "submittedDaysAgo": 23,
+                    "answers": [0, 0, 0, 1, 1, 1]
+                },
+                {
+                    "studentName": "Samuel Ojo",
+                    "studentId": "CST/22/SWE/01277",
+                    "studentEmail": "s.ojo@student.buk.edu.ng",
+                    "status": "GRADED",
+                    "startedDaysAgo": 23,
+                    "submittedDaysAgo": 23,
+                    "answers": [0, 1, 0, 2, 0, 1]
+                },
+                {
+                    "studentName": "Ifeoma Chukwu",
+                    "studentId": "CST/22/SWE/00890",
+                    "studentEmail": "i.chukwu@student.buk.edu.ng",
+                    "status": "SUBMITTED",
+                    "startedDaysAgo": 23,
+                    "submittedDaysAgo": 23,
+                    "answers": [1, 1, 0, 2, 1, 0]
+                }
+            ]
+        }
+    ]
+}

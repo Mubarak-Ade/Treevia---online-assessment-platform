@@ -5,7 +5,7 @@
     "type": "module",
     "packageManager": "pnpm@10.18.2",
     "scripts": {
-        "dev": "pnpm --parallel --filter './apps/*' dev",
+        "dev": "pnpm --filter './packages/*' build && pnpm --parallel --filter './packages/*' --filter './apps/*' dev",
         "build": "pnpm -r build",
         "typecheck": "pnpm -r typecheck",
         "start": "pnpm --filter @treevia/api start",
@@ -18,6 +18,8 @@
         "db:migrate": "pnpm --filter @treevia/api db:migrate",
         "db:migrate:test": "pnpm --filter @treevia/api db:migrate:test",
         "db:seed": "pnpm --filter @treevia/api db:seed",
+        "db:seed:json": "pnpm --filter @treevia/api db:seed:json",
+        "db:seed:json:test": "pnpm --filter @treevia/api db:seed:json:test",
         "db:seed:test": "pnpm --filter @treevia/api db:seed:test",
         "format": "prettier --write ."
     },

@@ -13,3 +13,4 @@ export const assessmentUpdateSchema = z.object({
 })
 
 export type AssessmentInput = z.infer<typeof assessmentSchema>
+export type AssessmentUpdateInput = z.infer<typeof assessmentUpdateSchema>

@@ -1,0 +1,55 @@
+{
+    "$comment": "Treevia seed accounts. Every account below uses the @seed.treevia.local domain, which is how the loader recognises and replaces its own rows on a re-run. Change `password` before sharing the file.",
+    "namespace": "treevia-json-seed-v1",
+    "users": [
+        {
+            "key": "admin",
+            "name": "Adaeze Nwosu",
+            "email": "admin@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "admin"
+        },
+        {
+            "key": "educator-1",
+            "name": "Dr. Chinedu Okafor",
+            "email": "educator1@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        },
+        {
+            "key": "educator-2",
+            "name": "Dr. Amina Bello",
+            "email": "educator2@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        },
+        {
+            "key": "educator-3",
+            "name": "Prof. Emeka Obi",
+            "email": "educator3@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        },
+        {
+            "key": "educator-4",
+            "name": "Dr. Fatima Yusuf",
+            "email": "educator4@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        },
+        {
+            "key": "educator-5",
+            "name": "Dr. Tunde Adeyemi",
+            "email": "educator5@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        },
+        {
+            "key": "educator-6",
+            "name": "Dr. Ngozi Eze",
+            "email": "educator6@seed.treevia.local",
+            "password": "SeedPass123!",
+            "role": "educator"
+        }
+    ]
+}

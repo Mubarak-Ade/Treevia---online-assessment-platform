@@ -237,6 +237,8 @@ Run from the repository root:
 | `pnpm db:migrate:test` | Apply migrations to the test database |
 | `pnpm db:seed` | Load demo data into the development database |
 | `pnpm db:seed:test` | Load demo data into the test database |
+| `pnpm db:seed:json` | Load the editable JSON files in `seed-data/` |
+| `pnpm db:seed:json:test` | Load `seed-data/` into the test database |
 | `pnpm db:up` / `db:down` / `db:logs` | Docker Compose helpers (require a compose file) |
 
 API-local extras:
@@ -318,6 +320,28 @@ How it behaves:
 - `pnpm db:seed:test` loads the same dataset into `treevia_test_db`, which is useful for
   exercising the UI against realistic data.
 - Row counts live in the `COUNTS` object at the top of `apps/api/src/scripts/seed.ts`.
+
+### JSON seed files
+
+`pnpm db:seed:json` loads the editable data files in [`seed-data/`](seed-data/) instead of a
+generated dataset — the same tables, but written by hand as JSON so you can change names,
+questions and join codes without editing TypeScript:
+
+| File | Contents |
+| --- | --- |
+| `seed-data/users.json` | 1 admin + 6 educators |
+| `seed-data/assessments.json` | 6 assessments, 36 questions, 124 options, 34 attempts |
+
+```bash
+pnpm db:seed:json                                    # development database
+TREEVIA_SEED_DIR=/path/to/data pnpm db:seed:json     # any directory of files
+```
+
+Sign in with `admin@seed.treevia.local` / `SeedPass123!`, or join an assessment with
+`DBMS42`, `DSTRQ1`, `OSUNIT`, `SWENG9` or `QATST2`. The loader validates every file before
+inserting (one correct option per question, answer indexes in range, creators that exist),
+replaces only rows it owns, and refuses to run with `NODE_ENV=production`.
+See [`seed-data/README.md`](seed-data/README.md) for the full file format.
 
 ## Testing
 

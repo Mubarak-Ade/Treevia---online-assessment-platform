@@ -13,8 +13,8 @@ export type HealthResponseInput = z.infer<typeof healthResponseSchema>;
 export {registerSchema, loginSchema, refreshTokenSchema} from './auth.js';
 export type {RegisterInput, LoginInput} from './auth.js';
 
-export {assessmentSchema} from './assessment.js';
-export type {AssessmentInput} from "./assessment.js"
+export { assessmentSchema, assessmentUpdateSchema } from './assessment.js';
+export type { AssessmentInput, AssessmentUpdateInput } from './assessment.js';
 
 export { questionSchema, questionUpdateSchema, questionReorderSchema, questionOptionSchema } from './question.js';
 export type { QuestionInput, QuestionUpdateInput, QuestionReorderInput, QuestionOptionInput } from './question.js';

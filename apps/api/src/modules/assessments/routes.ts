@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { AssessmentController } from './controller.js';
 import { validateBody, validateParams } from '../../shared/validation/index.js';
-import { assessmentSchema } from '@treevia/validation';
+import { assessmentSchema, assessmentUpdateSchema } from '@treevia/validation';
 import { assessmentParamsSchema } from './schema.js';
-import { assessmentUpdateSchema } from '@treevia/validation/src/assessment.js';
 import { requireRole } from '../../shared/middleware/auth.middleware.js';
 
 export const assessmentRouter = Router({mergeParams: true});
