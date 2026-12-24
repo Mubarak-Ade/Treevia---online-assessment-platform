@@ -7,7 +7,7 @@
         "dev": "nodemon",
         "build": "pnpm --filter @treevia/validation --filter @treevia/shared --filter @treevia/config build && tsc -p tsconfig.build.json",
         "start": "node dist/server.js",
-        "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.tools.json",
+        "typecheck": "pnpm --filter @treevia/validation --filter @treevia/shared --filter @treevia/config build && tsc --noEmit -p tsconfig.json && tsc -p tsconfig.tools.json",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "tsx src/scripts/migrate.ts",
         "db:migrate:test": "NODE_ENV=test tsx src/scripts/migrate.ts",

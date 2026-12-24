@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Download, Inbox } from 'lucide-react';
+import { useParams } from 'react-router';
+import { Download, Inbox, Loader2 } from 'lucide-react';
 import {
     createDataGridColumnHelper,
     DataGrid,
@@ -7,65 +8,24 @@ import {
     useDataGrid,
 } from '@/components/shared/data-grid';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useAssessmentResults } from '@/features/assessments/queries';
+import type { AssessmentResult } from '@/features/assessments/assessment.api';
 
-interface ResultRecord {
-    id: string;
-    studentName: string;
-    studentId: string;
-    rawScore: number;
-    maxScore: number;
-    percentage: number;
-    timeTaken: string;
-    grade: string;
+const EMPTY_RESULTS: AssessmentResult[] = [];
+
+function formatDurationMs(ms: number): string {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    if (minutes === 0) return `${seconds}s`;
+    return `${minutes}m ${seconds}s`;
 }
 
-const RESULTS_DATA: ResultRecord[] = [
-    {
-        id: 'r1',
-        studentName: 'Fatima Al-Mansoor',
-        studentId: 'ST-9044',
-        rawScore: 30,
-        maxScore: 30,
-        percentage: 100,
-        timeTaken: '28 mins',
-        grade: 'A+',
-    },
-    {
-        id: 'r2',
-        studentName: 'Alex Rivera',
-        studentId: 'ST-9021',
-        rawScore: 28,
-        maxScore: 30,
-        percentage: 93,
-        timeTaken: '34 mins',
-        grade: 'A',
-    },
-    {
-        id: 'r3',
-        studentName: 'Elena Rostova',
-        studentId: 'ST-9102',
-        rawScore: 24,
-        maxScore: 30,
-        percentage: 80,
-        timeTaken: '41 mins',
-        grade: 'B',
-    },
-    {
-        id: 'r4',
-        studentName: 'Kwame Mensah',
-        studentId: 'ST-8993',
-        rawScore: 21,
-        maxScore: 30,
-        percentage: 70,
-        timeTaken: '44 mins',
-        grade: 'C+',
-    },
-];
-
-const columnHelper = createDataGridColumnHelper<ResultRecord>();
+const columnHelper = createDataGridColumnHelper<AssessmentResult>();
 
 const resultColumns = columnHelper.columns([
     columnHelper.accessor('studentName', {
@@ -78,12 +38,12 @@ const resultColumns = columnHelper.columns([
             </div>
         ),
     }),
-    columnHelper.accessor('rawScore', {
+    columnHelper.accessor('score', {
         header: 'Points',
         sortFn: 'basic',
         cell: ({ row }) => (
             <span className="font-medium text-slate-800">
-                {row.original.rawScore} / {row.original.maxScore}
+                {row.original.score} / {row.original.maxScore}
             </span>
         ),
     }),
@@ -105,11 +65,14 @@ const resultColumns = columnHelper.columns([
             );
         },
     }),
-    columnHelper.accessor('timeTaken', {
+    columnHelper.accessor('timeTakenMs', {
         header: 'Duration',
-        sortFn: 'alphanumeric',
+        sortFn: 'basic',
+        cell: ({ getValue }) => (
+            <span className="text-slate-600">{formatDurationMs(getValue())}</span>
+        ),
     }),
-    columnHelper.accessor('grade', {
+    columnHelper.accessor('letterGrade', {
         header: 'Letter Grade',
         sortFn: 'alphanumeric',
         cell: ({ getValue }) => (
@@ -121,8 +84,36 @@ const resultColumns = columnHelper.columns([
 ]);
 
 export function AssessmentResultsPage() {
+    const { assessmentId = '' } = useParams();
+    const { data: results, isLoading, error, refetch } = useAssessmentResults(assessmentId);
+    const rows = results ?? EMPTY_RESULTS;
+
+    const summary = React.useMemo(() => {
+        if (rows.length === 0) {
+            return { median: null as number | null, highest: null as AssessmentResult | null, passRate: null as number | null, passCount: 0, count: 0 };
+        }
+        const sorted = [...rows].map((r) => r.percentage).sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        const median =
+            sorted.length % 2 === 1
+                ? sorted[mid]
+                : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+        const highest = rows.reduce((best, row) =>
+            row.percentage > best.percentage ? row : best,
+        );
+        const passCount = rows.filter((row) => row.percentage >= 50).length;
+
+        return {
+            median,
+            highest,
+            passRate: Math.round((passCount / rows.length) * 100),
+            passCount,
+            count: rows.length,
+        };
+    }, [rows]);
+
     const table = useDataGrid({
-        data: RESULTS_DATA,
+        data: rows,
         columns: resultColumns,
         getRowId: (r) => r.id,
         globalFilterFn: (row, _columnId, filterValue) => {
@@ -130,10 +121,65 @@ export function AssessmentResultsPage() {
             if (!q) return true;
             return (
                 row.original.studentName.toLowerCase().includes(q) ||
-                row.original.studentId.toLowerCase().includes(q)
+                row.original.studentId.toLowerCase().includes(q) ||
+                row.original.studentEmail.toLowerCase().includes(q)
             );
         },
     });
+
+    const handleExport = () => {
+        if (rows.length === 0) return;
+        const header = [
+            'Student Name',
+            'Student ID',
+            'Email',
+            'Score',
+            'Max Score',
+            'Percentage',
+            'Letter Grade',
+            'Time Taken (seconds)',
+        ];
+        const csvRows = rows.map((row) => [
+            row.studentName,
+            row.studentId,
+            row.studentEmail,
+            row.score,
+            row.maxScore,
+            row.percentage,
+            row.letterGrade,
+            Math.round(row.timeTakenMs / 1000),
+        ]);
+        const csv = [header, ...csvRows]
+            .map((cells) =>
+                cells.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','),
+            )
+            .join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `assessment-${assessmentId}-results.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <ErrorState
+                title="Failed to load results"
+                message={error.message || "We couldn't fetch results for this assessment."}
+                onRetry={() => refetch()}
+            />
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -142,22 +188,40 @@ export function AssessmentResultsPage() {
                 <Card className="bg-white border-slate-200/80 shadow-2xs">
                     <CardContent className="p-4">
                         <span className="text-xs text-slate-500 font-medium">Class Median</span>
-                        <p className="text-2xl font-bold text-slate-900 mt-1">82%</p>
-                        <span className="text-[11px] text-slate-400">25 / 30 points</span>
+                        <p className="text-2xl font-bold text-slate-900 mt-1">
+                            {summary.median !== null ? `${summary.median}%` : '—'}
+                        </p>
+                        <span className="text-[11px] text-slate-400">
+                            {summary.count > 0
+                                ? `Across ${summary.count} graded submission${summary.count === 1 ? '' : 's'}`
+                                : 'No graded submissions yet'}
+                        </span>
                     </CardContent>
                 </Card>
                 <Card className="bg-white border-slate-200/80 shadow-2xs">
                     <CardContent className="p-4">
                         <span className="text-xs text-slate-500 font-medium">Highest Score</span>
-                        <p className="text-2xl font-bold text-emerald-700 mt-1">100%</p>
-                        <span className="text-[11px] text-slate-400">30 / 30 points</span>
+                        <p className="text-2xl font-bold text-emerald-700 mt-1">
+                            {summary.highest ? `${summary.highest.percentage}%` : '—'}
+                        </p>
+                        <span className="text-[11px] text-slate-400">
+                            {summary.highest
+                                ? `${summary.highest.score} / ${summary.highest.maxScore} points`
+                                : 'No graded submissions yet'}
+                        </span>
                     </CardContent>
                 </Card>
                 <Card className="bg-white border-slate-200/80 shadow-2xs">
                     <CardContent className="p-4">
                         <span className="text-xs text-slate-500 font-medium">Pass Rate</span>
-                        <p className="text-2xl font-bold text-slate-900 mt-1">94.5%</p>
-                        <span className="text-[11px] text-emerald-600 font-medium">Above benchmark</span>
+                        <p className="text-2xl font-bold text-slate-900 mt-1">
+                            {summary.passRate !== null ? `${summary.passRate}%` : '—'}
+                        </p>
+                        <span className="text-[11px] text-slate-400">
+                            {summary.count > 0
+                                ? `${summary.passCount} of ${summary.count} scored 50% or higher`
+                                : 'No graded submissions yet'}
+                        </span>
                     </CardContent>
                 </Card>
             </div>
@@ -177,6 +241,8 @@ export function AssessmentResultsPage() {
                 <Button
                     variant="outline"
                     size="sm"
+                    disabled={rows.length === 0}
+                    onClick={handleExport}
                     className="text-xs border-slate-200 text-slate-700 gap-1.5 self-start sm:self-auto"
                 >
                     <Download className="w-3.5 h-3.5" />

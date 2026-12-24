@@ -4,7 +4,7 @@ export const questionTypeEnum = z.enum(['MULTIPLE_CHOICE', 'TRUE_FALSE']);
 export type QuestionTypeInput = z.infer<typeof questionTypeEnum>;
 
 export const questionOptionSchema = z.object({
-    optionText: z.string().trim().min(1, "Option text cannot be empty"),
+    optionText: z.string().trim().min(1, "Option text cannot be empty").max(1000, "Option text must not exceed 1000 characters"),
     isCorrect: z.boolean().default(false),
     position: z.number().int().min(0).default(0),
 });
@@ -12,17 +12,17 @@ export const questionOptionSchema = z.object({
 export const questionSchema = z.object({
     questionType: questionTypeEnum,
     questionText: z.string().trim().min(1, "Question text cannot be empty").max(2000),
-    points: z.number().int().min(0, "Points must be >= 0").default(0),
+    points: z.number().int().min(0, "Points must be >= 0").max(1000, "Points must not exceed 1000").default(0),
     position: z.number().int().min(0, "Position must be >= 0").default(0),
-    options: z.array(questionOptionSchema).min(1, "At least one option is required"),
+    options: z.array(questionOptionSchema).min(1, "At least one option is required").max(20, "A question may have at most 20 options"),
 });
 
 export const questionUpdateSchema = z.object({
     questionType: questionTypeEnum.optional(),
     questionText: z.string().trim().min(1).max(2000).optional(),
-    points: z.number().int().min(0).optional(),
+    points: z.number().int().min(0).max(1000).optional(),
     position: z.number().int().min(0).optional(),
-    options: z.array(questionOptionSchema).optional(),
+    options: z.array(questionOptionSchema).max(20, "A question may have at most 20 options").optional(),
 });
 
 export const questionReorderSchema = z.object({

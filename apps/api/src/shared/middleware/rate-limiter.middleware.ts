@@ -17,11 +17,28 @@ export const authRateLimiter = rateLimit({
 });
 
 /**
+ * Stricter limiter for public endpoints that are cheap to abuse (join-code
+ * lookups, starting/resuming attempts).
+ */
+export const publicRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        error: {
+            code: 'RATE_LIMIT_EXCEEDED',
+            message: 'Too many requests. Please try again later.',
+        },
+    },
+});
+
+/**
  * General API rate limiter for standard endpoints.
  */
 export const apiRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    limit: 100, // Limit each IP to 100 requests per windowMs
+    limit: 300, // Limit each IP to 300 requests per windowMs
     standardHeaders: true,
     legacyHeaders: false,
     message: {

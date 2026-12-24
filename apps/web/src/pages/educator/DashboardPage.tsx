@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton';
 import { ErrorState } from '@/components/shared/ErrorState';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { MetricCard as SharedMetricCard } from '@/components/shared/MetricCard';
 import {
@@ -22,16 +21,16 @@ import {
     ShadcnDataGrid,
 } from '@/components/shared/data-grid';
 import { useAuth } from '@/features/auth/auth.hook';
-import { useAssessments } from '@/features/assessments/queries';
-import {formatDistance} from "date-fns"
+import { useAssessments, useDashboardStats } from '@/features/assessments/queries';
+import { formatDistance } from 'date-fns';
 
 interface DashboardAssessmentRow {
     id: string;
     name: string;
     status: string;
-    submissions: string;
-    time: string;
     joinCode: string;
+    submissions: number;
+    updatedAt: string;
 }
 
 const EMPTY_DASHBOARD_ROWS: DashboardAssessmentRow[] = [];
@@ -50,18 +49,29 @@ const dashboardColumns = dashboardColumnHelper.columns([
         sortFn: 'text',
         cell: ({ getValue }) => <StatusBadge status={getValue()} />,
     }),
+    dashboardColumnHelper.accessor('joinCode', {
+        header: 'Join Code',
+        sortFn: 'alphanumeric',
+        cell: ({ getValue }) => (
+            <span className="font-mono text-xs font-semibold text-slate-700 bg-slate-50 px-2 py-0.5 rounded">
+                {getValue()}
+            </span>
+        ),
+    }),
     dashboardColumnHelper.accessor('submissions', {
         header: 'Submissions',
-        sortFn: 'alphanumeric',
+        sortFn: 'basic',
         cell: ({ getValue }) => (
             <span className="text-sm text-slate-700">{getValue()}</span>
         ),
     }),
-    dashboardColumnHelper.accessor('time', {
-        header: 'Time',
+    dashboardColumnHelper.accessor('updatedAt', {
+        header: 'Updated',
         enableSorting: false,
         cell: ({ getValue }) => (
-            <span className="text-sm text-slate-500">{getValue()}</span>
+            <span className="text-sm text-slate-500">
+                {formatDistance(new Date(getValue()), Date.now(), { addSuffix: true })}
+            </span>
         ),
     }),
     dashboardColumnHelper.display({
@@ -77,48 +87,58 @@ const dashboardColumns = dashboardColumnHelper.columns([
 export function DashboardPage() {
     const navigate = useNavigate();
     const { user } = useAuth();
-    const { data: assessments, isLoading, error, refetch } = useAssessments();
+    const {
+        data: assessments,
+        isLoading: assessmentsLoading,
+        error: assessmentsError,
+        refetch: refetchAssessments,
+    } = useAssessments();
+    const {
+        data: stats,
+        isLoading: statsLoading,
+        error: statsError,
+        refetch: refetchStats,
+    } = useDashboardStats();
 
-    const totalAssessments = assessments?.length ?? 0;
-    const totalParticipants = assessments?.reduce((acc) => acc + (Math.floor(Math.random() * 100) + 50), 0) ?? 0;
-    const totalSubmissions = assessments?.reduce((acc) => acc + (Math.floor(Math.random() * 80) + 20), 0) ?? 0;
-    const avgScore = assessments && assessments.length > 0 ? Math.round(assessments.reduce((acc) => acc + Math.floor(Math.random() * 40) + 50, 0) / assessments.length) : 0;
+    const isLoading = assessmentsLoading || statsLoading;
+    const error = assessmentsError || statsError;
 
-    const recentActivity = [
-        {
-            id: '1',
-            color: 'green',
-            text: assessments && assessments.length > 0 ? `${assessments[0].title} received 12 new submissions` : 'Database Systems received 12 new submissions',
-            time: assessments && assessments.length > 0 ? formatDistance(assessments[0].createdAt, Date.now()) :'10 mins ago',
-            link: 'View results →',
-        },
-        {
-            id: '2',
-            color: 'gray',
-            text: assessments && assessments.length > 1 ? `${assessments[1].title} assessment was created` : 'Web Development assessment was created',
-            time: '2 hours ago',
-            link: 'View →',
-        },
-        {
-            id: '3',
-            color: 'gray',
-            text: assessments && assessments.length > 2 ? `${assessments[2].title} was marked as closed` : 'Algorithms was marked as closed',
-            time: '1 day ago',
-            link: 'View results →',
-        },
-    ];
+    const recentActivity = React.useMemo(() => {
+        return (stats?.recentAttempts ?? []).slice(0, 5).map((attempt) => ({
+            id: attempt.id,
+            color: attempt.status === 'GRADED' ? 'green' : 'gray',
+            text:
+                attempt.status === 'GRADED'
+                    ? `${attempt.studentName} submitted ${attempt.assessmentTitle}${
+                          attempt.percentage !== null ? ` (${attempt.percentage}%)` : ''
+                      }`
+                    : `${attempt.studentName} started ${attempt.assessmentTitle}`,
+            time: formatDistance(
+                new Date(attempt.submittedAt ?? attempt.createdAt),
+                Date.now(),
+                { addSuffix: true },
+            ),
+            assessmentId: attempt.assessmentId,
+            graded: attempt.status === 'GRADED',
+        }));
+    }, [stats]);
 
     const tableData = React.useMemo<DashboardAssessmentRow[]>(() => {
         if (!assessments) return EMPTY_DASHBOARD_ROWS;
-        return assessments.map((a) => ({
-            name: a.title,
-            status: a.status.charAt(0).toUpperCase() + a.status.slice(1),
-            submissions: String(a.joinCode ? Math.floor(Math.random() * 150) + 10 : 0),
-            time: '2h',
-            id: a.id,
-            joinCode: a.joinCode,
-        }));
-    }, [assessments]);
+        return [...assessments]
+            .sort(
+                (a, b) =>
+                    new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+            )
+            .map((assessment) => ({
+                id: assessment.id,
+                name: assessment.title,
+                status: assessment.status,
+                joinCode: assessment.joinCode,
+                submissions: stats?.countsByAssessment[assessment.id]?.submissions ?? 0,
+                updatedAt: String(assessment.updatedAt),
+            }));
+    }, [assessments, stats]);
 
     if (isLoading) {
         return <LoadingSkeleton type="metric" count={4} />;
@@ -129,10 +149,21 @@ export function DashboardPage() {
             <ErrorState
                 title="Failed to load dashboard"
                 message="We couldn't fetch your dashboard data. Please try again."
-                onRetry={() => refetch()}
+                onRetry={() => {
+                    void refetchAssessments();
+                    void refetchStats();
+                }}
             />
         );
     }
+
+    const totalAssessments = stats?.totalAssessments ?? assessments?.length ?? 0;
+    const totalParticipants = stats?.totalParticipants ?? 0;
+    const totalSubmissions = stats?.totalSubmissions ?? 0;
+    const averageScore =
+        stats?.averageScore !== null && stats?.averageScore !== undefined
+            ? `${stats.averageScore}%`
+            : '—';
 
     return (
         <div className="space-y-8">
@@ -140,7 +171,7 @@ export function DashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                        Welcome back, {user?.name || 'Mubarak'}
+                        Welcome back, {user?.name || 'Educator'}
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
                         Here's what's happening with your assessments.
@@ -160,25 +191,25 @@ export function DashboardPage() {
                 <SharedMetricCard
                     title="Total Assessments"
                     value={String(totalAssessments)}
-                    subtext="Across all assessments"
+                    subtext="Across your account"
                     icon={<FileText className="w-4 h-4" />}
                 />
                 <SharedMetricCard
                     title="Total Participants"
                     value={totalParticipants.toLocaleString()}
-                    subtext="Across all assessments"
+                    subtext="Attempts started"
                     icon={<Users className="w-4 h-4" />}
                 />
                 <SharedMetricCard
                     title="Total Submissions"
                     value={totalSubmissions.toLocaleString()}
-                    subtext="Across all assessments"
+                    subtext="Graded submissions"
                     icon={<CheckCircle className="w-4 h-4" />}
                 />
                 <SharedMetricCard
                     title="Average Score"
-                    value={`${avgScore}%`}
-                    subtext="Across all assessments"
+                    value={averageScore}
+                    subtext="Across graded submissions"
                     icon={<TrendingUp className="w-4 h-4" />}
                 />
             </div>
@@ -224,37 +255,52 @@ export function DashboardPage() {
                             Recent Activity
                         </h2>
                     </div>
-                    <div className="divide-y divide-slate-100">
-                        {recentActivity.map((item) => (
-                            <div
-                                key={item.id}
-                                className="p-4 hover:bg-slate-50/50 transition-colors"
-                            >
-                                <div className="flex items-start gap-3">
-                                    <div
-                                        className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
-                                            item.color === 'green'
-                                                ? 'bg-emerald-500'
-                                                : 'bg-slate-300'
-                                        }`}
-                                    />
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-xs text-slate-800 leading-relaxed">
-                                            {item.text}
-                                        </p>
-                                        <div className="flex items-center gap-2 mt-1.5">
-                                            <span className="text-[11px] text-slate-400">
-                                                {item.time}
-                                            </span>
-                                            <button className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800">
-                                                {item.link}
-                                            </button>
+                    {recentActivity.length === 0 ? (
+                        <p className="px-6 pb-6 text-xs text-slate-500">
+                            No recent attempt activity yet.
+                        </p>
+                    ) : (
+                        <div className="divide-y divide-slate-100">
+                            {recentActivity.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="p-4 hover:bg-slate-50/50 transition-colors"
+                                >
+                                    <div className="flex items-start gap-3">
+                                        <div
+                                            className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
+                                                item.color === 'green'
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-slate-300'
+                                            }`}
+                                        />
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-xs text-slate-800 leading-relaxed">
+                                                {item.text}
+                                            </p>
+                                            <div className="flex items-center gap-2 mt-1.5">
+                                                <span className="text-[11px] text-slate-400">
+                                                    {item.time}
+                                                </span>
+                                                <button
+                                                    onClick={() =>
+                                                        navigate(
+                                                            item.graded
+                                                                ? `/assessments/${item.assessmentId}/results`
+                                                                : `/assessments/${item.assessmentId}`,
+                                                        )
+                                                    }
+                                                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
+                                                >
+                                                    {item.graded ? 'View results →' : 'View →'}
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-                        ))}
-                    </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
@@ -262,31 +308,37 @@ export function DashboardPage() {
 }
 
 function StatusBadge({ status }: { status: string }) {
+    const labels: Record<string, string> = {
+        draft: 'Draft',
+        published: 'Published',
+        closed: 'Closed',
+    };
     const styles: Record<string, string> = {
-        Published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        Draft: 'bg-slate-50 text-slate-700 border-slate-200',
-        Closed: 'bg-slate-100 text-slate-600 border-slate-200',
+        published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        draft: 'bg-slate-50 text-slate-700 border-slate-200',
+        closed: 'bg-slate-100 text-slate-600 border-slate-200',
     };
 
     return (
         <Badge
             variant="outline"
-            className={`text-[11px] font-semibold border ${styles[status] || styles.Draft}`}
+            className={`text-[11px] font-semibold border ${styles[status] || styles.draft}`}
         >
-            {status}
+            {labels[status] || status}
         </Badge>
     );
 }
 
-function ActionButton({ item, assessmentId }: { item: { name: string; status: string }; assessmentId: string }) {
+function ActionButton({ item, assessmentId }: { item: { status: string }; assessmentId: string }) {
     const navigate = useNavigate();
-    const Icon = item.status === 'Closed' ? BarChart3 : item.status === 'Draft' ? Pencil : Eye;
-    const label = item.status === 'Closed' ? 'View Results' : item.status === 'Draft' ? 'Edit' : 'View';
+    const Icon = item.status === 'closed' ? BarChart3 : item.status === 'draft' ? Pencil : Eye;
+    const label =
+        item.status === 'closed' ? 'View Results' : item.status === 'draft' ? 'Edit' : 'View';
 
     const handleClick = () => {
-        if (item.status === 'Draft') {
+        if (item.status === 'draft') {
             navigate(`/assessments/${assessmentId}/builder`);
-        } else if (item.status === 'Closed') {
+        } else if (item.status === 'closed') {
             navigate(`/assessments/${assessmentId}/results`);
         } else {
             navigate(`/assessments/${assessmentId}`);

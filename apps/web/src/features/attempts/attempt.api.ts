@@ -1,6 +1,4 @@
-import axios from "axios"
-import { Attempt, AttemptDetail, AttemptQuestion, CreateAttemptPayload, SaveAnswerPayload } from "./types"
-import { apiClient } from "@/lib/api"
+import { Attempt, AttemptDetail, AttemptQuestion, AttemptResult, CreateAttemptPayload, SaveAnswerPayload } from "./types"
 import { attemptClient } from "@/lib/api/api-client"
 
 
@@ -11,6 +9,10 @@ export const attemptApi = {
     },
     getAttempt: async (attemptId: string): Promise<AttemptDetail> => {
         const response = await attemptClient.get<AttemptDetail>(`/attempts/${attemptId}`)
+        return response.data
+    },
+    getResult: async (attemptId: string): Promise<AttemptResult> => {
+        const response = await attemptClient.get<AttemptResult>(`/attempts/${attemptId}/result`)
         return response.data
     },
     getQuestions: async (attemptId: string): Promise<AttemptQuestion[]> => {

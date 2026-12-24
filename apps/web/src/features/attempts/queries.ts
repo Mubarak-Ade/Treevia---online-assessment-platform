@@ -1,12 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { attemptApi } from "./attempt.api"
-import { Attempt, AttemptDetail, CreateAttemptPayload, SaveAnswerPayload } from "./types"
+import { Attempt, AttemptDetail, AttemptQuestion, AttemptResult, CreateAttemptPayload, SaveAnswerPayload } from "./types"
 import { toast } from "sonner"
 import { attemptStore } from "./store"
 
 export const attemptKeys = {
     byId: (id: string) => ['attempts', id] as const,
     detail: (id: string) => ['attempts', id, 'detail'] as const,
+    result: (id: string) => ['attempts', id, 'result'] as const,
     questions: (id: string) => ['attempts', id, 'questions'] as const,
     answers: (id: string) => ['attempts', id, 'answers'] as const,
 }
@@ -18,15 +19,13 @@ export const useCreateAttempt = () => {
             attemptStore.getState().setToken(data.token)
         },
         onError: (error) => {
-            console.log(error);
-            
             toast.error(error.message || "Failed to create attempt")
         }
     })
 }
 
 export const useAttemptDetail = (attemptId: string) => {
-    return useQuery({
+    return useQuery<AttemptDetail>({
         queryKey: attemptKeys.detail(attemptId),
         queryFn: () => attemptApi.getAttempt(attemptId),
         enabled: !!attemptId,
@@ -34,8 +33,17 @@ export const useAttemptDetail = (attemptId: string) => {
     })
 }
 
+export const useAttemptResult = (attemptId: string) => {
+    return useQuery<AttemptResult>({
+        queryKey: attemptKeys.result(attemptId),
+        queryFn: () => attemptApi.getResult(attemptId),
+        enabled: !!attemptId,
+        retry: false,
+    })
+}
+
 export const useAttemptQuestions = (attemptId: string) => {
-    return useQuery({
+    return useQuery<AttemptQuestion[]>({
         queryKey: attemptKeys.questions(attemptId),
         queryFn: () => attemptApi.getQuestions(attemptId),
         enabled: !!attemptId,
@@ -43,7 +51,7 @@ export const useAttemptQuestions = (attemptId: string) => {
 }
 
 export const useAttemptAnswers = (attemptId: string) => {
-    return useQuery({
+    return useQuery<Record<string, string>>({
         queryKey: attemptKeys.answers(attemptId),
         queryFn: () => attemptApi.getAnswers(attemptId),
         enabled: !!attemptId,

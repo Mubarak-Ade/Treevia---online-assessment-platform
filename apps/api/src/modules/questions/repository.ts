@@ -37,13 +37,9 @@ export class QuestionRepository implements IQuestionRepository {
         const rows = await (tx ? tx : db).query.questions.findFirst({
             where: and(eq(questions.id, questionId), eq(questions.assessmentId, assessmentId)),
             with: {
-                options: {
-                    columns: {
-                        isCorrect: false
-                    }
-                },
+                options: true,
             },
-        })                
+        })
         return rows
     }
 
@@ -71,13 +67,19 @@ export class QuestionRepository implements IQuestionRepository {
     }
 
     async reorder(assessmentId: string, items: { id: string; position: number }[]): Promise<void> {
-        for (const item of items) {
-            await db
-                .update(questions)
-                .set({ position: item.position, updatedAt: new Date() })
-                .where(eq(questions.id, item.id))
-                .execute();
-        }
+        await db.transaction(async (tx) => {
+            for (const item of items) {
+                await tx
+                    .update(questions)
+                    .set({ position: item.position, updatedAt: new Date() })
+                    .where(
+                        and(
+                            eq(questions.id, item.id),
+                            eq(questions.assessmentId, assessmentId),
+                        ),
+                    );
+            }
+        });
     }
 
     async findOptionsByQuestionId(questionId: string): Promise<QuestionOption[]> {

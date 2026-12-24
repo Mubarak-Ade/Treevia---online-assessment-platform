@@ -6,6 +6,7 @@ import { QuestionRepository } from '../questions/repository.js';
 import { IQuestionRepository } from '../questions/types.js';
 import { AttemptRepository } from './repository.js';
 import { IAttemptRepository } from './types.js';
+import { GradingService, letterGradeForPercentage } from '../grading/service.js';
 import { v7 as uuid } from 'uuid';
 import { createHash, randomBytes } from 'crypto';
 
@@ -29,26 +30,60 @@ export interface AttemptDetail {
     status: string;
     startedAt: Date;
     submittedAt: Date | null;
+    gradedAt: Date | null;
     durationMinutes: number;
     expiresAt: Date;
     isExpired: boolean;
     timeRemainingMs: number;
+    score: number | null;
+    maxScore: number | null;
+    percentage: number | null;
+    correctAnswers: number | null;
+    totalQuestions: number | null;
     createdAt: Date;
+}
+
+export interface AttemptResult {
+    attemptId: string;
+    assessmentId: string;
+    assessmentTitle: string;
+    studentName: string;
+    status: string;
+    score: number;
+    maxScore: number;
+    percentage: number;
+    correctAnswers: number;
+    totalQuestions: number;
+    letterGrade: string;
+    startedAt: Date;
+    submittedAt: Date | null;
+    timeTakenMs: number;
+    durationMinutes: number;
+}
+
+export interface CreateAttemptInput {
+    assessmentId: string;
+    studentName: string;
+    studentId: string;
+    studentEmail: string;
 }
 
 export class AttemptService {
     private attemptRepository: IAttemptRepository;
     private assessmentRepository: IAssessmentRepository;
     private questionRepository: IQuestionRepository;
+    private gradingService: GradingService;
 
     constructor(
         attemptRepository: IAttemptRepository = new AttemptRepository(),
         assessmentRepository: IAssessmentRepository = new AssessmentRepository(),
         questionRepository: IQuestionRepository = new QuestionRepository(),
+        gradingService: GradingService = new GradingService(attemptRepository, questionRepository),
     ) {
         this.attemptRepository = attemptRepository;
         this.assessmentRepository = assessmentRepository;
         this.questionRepository = questionRepository;
+        this.gradingService = gradingService;
     }
 
     private generateToken(): string {
@@ -76,28 +111,19 @@ export class AttemptService {
             (await this.getAssessmentDurationMinutes(attempt.assessmentId)) * 60 * 1000;
         const elapsed = Date.now() - new Date(attempt.startedAt).getTime();
         if (elapsed > durationMs) {
-            await this.attemptRepository.updateStatus(attempt.id, 'SUBMITTED');
+            try {
+                await this.gradingService.gradeAttempt(attempt.id);
+            } catch {
+                // Another concurrent request may already have graded it.
+            }
             throw new GoneError('Time has expired — attempt was auto-submitted');
         }
     }
 
-    async getStudentCurrentAssessment(data: { studentId: string; assessmentId: string }) {
-        const assessment = await this.attemptRepository.findByAssessmentAndStudent(
-            data.assessmentId,
-            data.studentId,
-        );
-
-        console.log(assessment);
-
-        return assessment;
-    }
-
-    async createAttempt(data: {
-        assessmentId: string;
-        studentName: string;
-        studentId: string;
-        studentEmail: string;
-    }): Promise<AttemptWithToken> {
+    async createAttempt(
+        data: CreateAttemptInput,
+        resumeToken?: string,
+    ): Promise<AttemptWithToken> {
         const assessment = await this.assessmentRepository.findById(data.assessmentId);
         if (!assessment) {
             throw new NotFoundError('Assessment not found');
@@ -115,10 +141,17 @@ export class AttemptService {
             if (existing.status !== 'IN_PROGRESS') {
                 throw new ConflictError('Attempt has already been submitted');
             }
-            const token = this.generateToken(); // new raw token
-            const tokenHash = this.hashToken(token);
-            await this.attemptRepository.updateToken(existing.id, tokenHash); // persist new hash
-            return { ...existing, token }; // hand raw token to client
+
+            // Resuming an attempt requires the original secret. Without this
+            // check, anyone who knows the student ID could create a fresh token
+            // and take over an in-progress exam.
+            if (!resumeToken || this.hashToken(resumeToken) !== existing.token) {
+                throw new ConflictError(
+                    'An attempt already exists for this student. Resume it using the original attempt token.',
+                );
+            }
+
+            return { ...existing, token: resumeToken };
         }
 
         const token = this.generateToken();
@@ -131,8 +164,6 @@ export class AttemptService {
             studentEmail: data.studentEmail,
             token: tokenHash,
         });
-
-        console.log(tokenHash);
 
         return { ...attempt, token };
     }
@@ -157,11 +188,59 @@ export class AttemptService {
             status: attempt.status,
             startedAt: attempt.startedAt,
             submittedAt: attempt.submittedAt,
+            gradedAt: attempt.gradedAt,
             durationMinutes,
             expiresAt: new Date(new Date(attempt.startedAt).getTime() + durationMs),
             isExpired: elapsed > durationMs,
             timeRemainingMs,
+            score: attempt.score,
+            maxScore: attempt.maxScore,
+            percentage: attempt.percentage,
+            correctAnswers: attempt.correctAnswers,
+            totalQuestions: attempt.totalQuestions,
             createdAt: attempt.createdAt,
+        };
+    }
+
+    async getAttemptResult(attemptId: string): Promise<AttemptResult> {
+        const attempt = await this.attemptRepository.findById(attemptId);
+        if (!attempt) {
+            throw new NotFoundError('Attempt not found');
+        }
+        if (attempt.status !== 'GRADED') {
+            throw new ConflictError('Attempt has not been graded yet');
+        }
+
+        const assessment = await this.assessmentRepository.findById(attempt.assessmentId);
+        if (!assessment) {
+            throw new NotFoundError('Assessment not found');
+        }
+
+        const percentage = attempt.percentage ?? 0;
+        const timeTakenMs = attempt.submittedAt
+            ? Math.max(
+                  0,
+                  new Date(attempt.submittedAt).getTime() -
+                      new Date(attempt.startedAt).getTime(),
+              )
+            : 0;
+
+        return {
+            attemptId: attempt.id,
+            assessmentId: attempt.assessmentId,
+            assessmentTitle: assessment.title,
+            studentName: attempt.studentName,
+            status: attempt.status,
+            score: attempt.score ?? 0,
+            maxScore: attempt.maxScore ?? 0,
+            percentage,
+            correctAnswers: attempt.correctAnswers ?? 0,
+            totalQuestions: attempt.totalQuestions ?? 0,
+            letterGrade: letterGradeForPercentage(percentage),
+            startedAt: attempt.startedAt,
+            submittedAt: attempt.submittedAt,
+            timeTakenMs,
+            durationMinutes: assessment.durationMinutes,
         };
     }
 
@@ -254,12 +333,18 @@ export class AttemptService {
             }
         }
 
+        // Keep the last selection if the same question appears twice in a batch.
+        const latestByQuestion = new Map<string, string>();
+        for (const answer of answers) {
+            latestByQuestion.set(answer.questionId, answer.selectedOptionId);
+        }
+
         await this.attemptRepository.bulkSaveAnswers(
-            answers.map((a) => ({
+            [...latestByQuestion.entries()].map(([questionId, selectedOptionId]) => ({
                 id: uuid(),
                 attemptId,
-                questionId: a.questionId,
-                selectedOptionId: a.selectedOptionId,
+                questionId,
+                selectedOptionId,
             })),
         );
     }
@@ -269,7 +354,6 @@ export class AttemptService {
         if (!attempt) throw new NotFoundError('Attempt not found');
         this.assertInProgress(attempt);
 
-        const submitted = await this.attemptRepository.updateStatus(attemptId, 'SUBMITTED');
-        return submitted;
+        return this.gradingService.gradeAttempt(attemptId);
     }
 }

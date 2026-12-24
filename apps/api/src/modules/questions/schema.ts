@@ -37,6 +37,10 @@ export const questionParamsSchema = z.object({
     questionId: z.uuid("Invalid question ID format"),
 });
 
+export const assessmentIdParamsSchema = z.object({
+    assessmentId: z.uuid("Invalid assessment ID format"),
+});
+
 export type QuestionInput = z.infer<typeof questionSchema>
 export type QuestionUpdateInput = z.infer<typeof questionUpdateSchema>
 export type QuestionReorderInput = z.infer<typeof questionReorderSchema>

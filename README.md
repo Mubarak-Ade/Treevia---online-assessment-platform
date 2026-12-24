@@ -16,21 +16,27 @@ contracts and validation.
 - Create, edit, publish, unpublish, and close assessments.
 - Build, edit, and reorder questions in the assessment builder (react-hook-form + Zod).
 - Share a six-character join code; view participants per assessment.
+- Review real graded results (searchable table + CSV export), score distribution,
+  per-question analytics, and a dashboard summary built from live attempt data.
 
 **Student**
 - Join with a code, confirm the assessment, and enter participant details.
-- Take a timed attempt with per-answer and bulk autosave.
-- Submit once; expired attempts are auto-submitted and further submissions are rejected.
+- Take a timed attempt with per-answer and bulk autosave; resuming an in-progress attempt
+  requires the original secret attempt token.
+- Submit once; answers are graded automatically and the student sees their score,
+  percentage, letter grade, and time taken. Expired attempts are auto-graded.
 
 **Platform**
 - Role-aware accounts (`educator`, `admin`) and per-attempt bearer tokens for students.
-- Request validation with shared Zod schemas, consistent error envelopes, rate limiting,
+- Request validation with shared Zod schemas, consistent error envelopes, tiered rate
+  limiting (auth, public, general API), trusted-origin checks on cookie endpoints,
   security headers, request logging, and typed API clients.
+- Database-backed health check (`GET /api/v1/health`) suitable for readiness probes,
+  pooled database connections, and graceful shutdown on `SIGTERM`/`SIGINT`.
 - Dedicated test database with guard rails, plus a migration runner with readable errors.
 
-> Status: authentication, assessments, questions, and the attempt/submit flow are
-> implemented end to end. The grading and analytics API modules and their screens are
-> still scaffolds/previews and are not wired to real data yet.
+> Status: authentication, assessments, questions, attempts, automatic grading, student
+> results, educator results/analytics, and the dashboard are implemented end to end.
 
 ## Tech stack
 
@@ -120,6 +126,7 @@ Each app loads its own `.env` from its directory (they are git-ignored).
 ```dotenv
 NODE_ENV=development
 PORT=3001
+TRUST_PROXY=1
 DATABASE_URL=postgresql://treevia:treevia_dev_password@localhost:5432/treevia
 WEB_ORIGIN=http://localhost:5173
 
@@ -128,6 +135,8 @@ JWT_ACCESS_SECRET=dev_jwt_access_secret_change_in_production_32_chars_min
 JWT_ACCESS_EXPIRES_IN=15m
 REFRESH_TOKEN_EXPIRES_DAYS=7
 COOKIE_SECRET=dev_cookie_secret_change_in_production
+COOKIE_SECURE=false
+COOKIE_SAME_SITE=lax
 
 # Optional: only needed when email sending is enabled
 SMTP_HOST=localhost
@@ -181,14 +190,21 @@ pnpm dev
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `development`, `test`, or `production` |
-| `PORT` | `3001` | HTTP port for the API |
+| `PORT` | `3001` | HTTP port for the API (PaaS hosts usually inject this) |
+| `TRUST_PROXY` | `1` | Express `trust proxy` setting: hop count, `true`, `false`, or a subnet list |
 | `DATABASE_URL` | — (required) | PostgreSQL connection string |
-| `WEB_ORIGIN` | `http://localhost:5173` | Exact CORS origin of the web app |
-| `JWT_ACCESS_SECRET` | dev fallback | Access-token signing secret |
+| `WEB_ORIGIN` | `http://localhost:5173` | Exact CORS origin and allowed refresh/logout `Origin` |
+| `JWT_ACCESS_SECRET` | — (required) | Access-token signing secret; at least 32 characters, no placeholder in production |
 | `JWT_ACCESS_EXPIRES_IN` | `15m` | Access-token lifetime |
 | `REFRESH_TOKEN_EXPIRES_DAYS` | `7` | Refresh-session lifetime |
-| `COOKIE_SECRET` | dev fallback | Cookie-signing secret |
+| `COOKIE_SECRET` | dev fallback | Cookie-signing secret; in production must be ≥32 unique characters |
+| `COOKIE_SECURE` | `false` | Force `Secure` refresh cookie; always `true` in production |
+| `COOKIE_SAME_SITE` | `lax` | `lax`, `strict`, or `none` (use `none` across domains; requires Secure) |
 | `SMTP_*`, `EMAIL_FROM` | localhost / placeholder | Nodemailer configuration (currently unused by the app flows) |
+
+The shared `.env.example` at the repository root documents both the API and web values.
+The API fails at boot in production if a secret is too short or still a placeholder, or
+if `COOKIE_SAME_SITE=none` is combined with a non-Secure cookie.
 
 ### Web (`apps/web/.env`)
 
@@ -227,8 +243,8 @@ Run from the repository root:
 | Command | Description |
 | --- | --- |
 | `pnpm dev` | Start API and web dev servers in parallel |
-| `pnpm build` | Build both apps |
-| `pnpm start` | Run the built API (`node dist/server.js`) |
+| `pnpm build` | Build every workspace package, API, and web app (apps pre-build their workspace dependencies) |
+| `pnpm start` | Run the built API (`node apps/api/dist/server.js` from the root) |
 | `pnpm typecheck` | Type-check every workspace package |
 | `pnpm test` | Run the API test suite |
 | `pnpm format` | Format the repository with Prettier |
@@ -260,8 +276,12 @@ migrations in `apps/api/drizzle/`. Tables:
 | `assessments` | Title, description, duration, join code, `draft` / `published` / `closed` |
 | `questions` | Assessment questions with type, points, and position |
 | `question_options` | Answer options and the `is_correct` flag |
-| `attempts` | Student attempts, hashed attempt token, status, timestamps |
-| `attempt_answers` | Selected option per question with a foreign key to `question_options` |
+| `attempts` | Student attempts, hashed attempt token, status (`IN_PROGRESS` / `SUBMITTED` / `GRADED`), grading columns (score, percentage, counts, `graded_at`), timestamps |
+| `attempt_answers` | Selected option per question; unique on `(attempt_id, question_id)` so answer saves upsert in place |
+
+> Migration `0008_magical_wendigo.sql` adds the attempt grading columns and the unique
+> answer index. Apply it with `pnpm db:migrate` (or `pnpm db:migrate:test` for tests)
+> before starting the API that reads/writes those columns.
 
 Typical workflow:
 
@@ -379,8 +399,8 @@ How the test environment is wired:
 - It throws if `DATABASE_URL` is missing or the database name does not contain `test`,
   so a misconfiguration cannot wipe development data.
 - Vitest picks up `src/**/*.test.ts` automatically; files live in
-  `apps/api/src/tests/` (for example `health.test.ts`, `modules/auth.test.ts`, and
-  `assessment-submit.test.ts`).
+  `apps/api/src/tests/` (for example `health.test.ts`, `modules/auth.test.ts`,
+  `assessment-submit.test.ts`, and `assessment-hardening.test.ts`).
 
 After a schema change, run `pnpm db:migrate:test` before the suite so the test database
 matches the migrations.
@@ -430,7 +450,10 @@ created.
 | `PATCH` | `/assessments/:id/unpublish` | Return to draft |
 | `PATCH` | `/assessments/:id/close` | Stop accepting attempts |
 | `GET` | `/assessments/:id/participants` | Participant list |
-| `GET` | `/assessments/join/:joinCode` | Public lookup by join code |
+| `GET` | `/assessments/stats` | Dashboard totals, per-assessment counts, recent activity (owner-scoped) |
+| `GET` | `/assessments/:id/results` | Graded results for the owner's assessment |
+| `GET` | `/assessments/:id/analytics` | Distribution, averages, pass rate, per-question accuracy |
+| `GET` | `/assessments/join/:joinCode` | Public lookup by join code (public rate limit) |
 | `GET` / `POST` | `/assessments/:assessmentId/questions` | List / create questions |
 | `GET` / `PUT` / `DELETE` | `/assessments/:assessmentId/questions/:questionId` | Read / update / delete |
 | `PATCH` | `/assessments/:assessmentId/questions/reorder` | Persist question order |
@@ -439,15 +462,106 @@ created.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/attempts` | Start an attempt (`assessmentId`, student name/id/email); returns the raw token once |
-| `GET` | `/attempts/:attemptId` | Attempt status and remaining time |
+| `POST` | `/attempts` | Start an attempt (`assessmentId`, student name/id/email); returns the raw token once. Resuming an existing in-progress attempt requires the same token as a Bearer header (otherwise `409`) |
+| `GET` | `/attempts/:attemptId` | Attempt status, grading fields, and remaining time |
+| `GET` | `/attempts/:attemptId/result` | Graded score, percentage, correct/total, letter grade, time taken |
 | `GET` | `/attempts/:attemptId/questions` | Questions without correctness flags |
 | `GET` | `/attempts/:attemptId/answers` | Saved answers keyed by question |
-| `PATCH` | `/attempts/:attemptId/answers` | Save one answer |
-| `PATCH` | `/attempts/:attemptId/answers/bulk` | Save several answers |
-| `POST` | `/attempts/:attemptId/submit` | Submit once; repeated or expired submissions return `409` |
+| `PATCH` | `/attempts/:attemptId/answers` | Save/overwrite one answer (upsert) |
+| `PATCH` | `/attempts/:attemptId/answers/bulk` | Save several answers (upsert) |
+| `POST` | `/attempts/:attemptId/submit` | Grade and submit once; repeated, already-graded, or expired attempts return `409` |
 
-`GET /health` returns `{ "status": "ok" }` and requires no authentication.
+Attempt endpoints require `Authorization: Bearer <attemptToken>` matching the URL's
+attempt; tokens are stored hashed. Answers/questions/status are read-only once graded;
+attempt metadata mutating requests on a graded attempt return `409`. Keep the attempt
+token until the result page has loaded.
+
+`GET /api/v1/health` returns the database-checked status (`{ "status": "ok", "database":
+"connected", "timestamp": "..." }`) and bypasses rate limiting; it returns `503` with
+`"status": "error"` and `"database": "unavailable"` when PostgreSQL is unreachable.
+
+### Rate limiting and request security
+
+- Auth endpoints: 20 requests / 15 min per client IP (`/auth/register`, `/auth/login`,
+  `/auth/refresh`).
+- Public endpoints (join-code lookup, starting/resuming attempts): 60 requests / 15 min.
+- General `/api/v1` traffic: 300 requests / 15 min.
+- `/auth/refresh` and `/auth/logout` reject requests whose `Origin` header is not
+  `WEB_ORIGIN` (or whose refresh cookie violates the cookie policy). Set `TRUST_PROXY`
+  so client IPs are read correctly behind your host's proxy.
+
+## Production deployment
+
+The repo can be deployed as a static SPA plus a Node API on any host that supports
+pnpm workspaces (for example Vercel/Netlify for `apps/web` and Render for `apps/api`).
+Both apps' `build` scripts compile the workspace packages (`@treevia/validation`,
+`@treevia/shared`, and for the API `@treevia/config`) before building their own output,
+so they also work when the host sets the service root directory to `apps/api` or
+`apps/web` instead of the repository root.
+
+### API (Render or similar)
+
+Set the service root directory to `apps/api` (or keep the repo root and adjust commands
+to target the workspace). A typical Render service configuration:
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `apps/api` |
+| Build command | `pnpm install --frozen-lockfile && pnpm run build` (or let Render run install) |
+| Pre-deploy command | `pnpm db:migrate` (or `pnpm --filter @treevia/api db:migrate` from the repo root) |
+| Start command | `node dist/server.js` (or `pnpm start`) |
+| Health check path | `/api/v1/health` |
+
+Run the migration step **before** the new server starts serving traffic — the grading
+and results code require migration `0008_magical_wendigo.sql`. Use a Render Pre-Deploy
+Command (recommended) or run `pnpm db:migrate` once against the production
+`DATABASE_URL` before deploying. Migrations are idempotent and tracked in the database.
+
+Required API environment variables:
+
+| Variable | Production value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | Production PostgreSQL URL (e.g. Render Postgres internal URL) |
+| `JWT_ACCESS_SECRET` | Unique random secret ≥32 chars (`openssl rand -base64 48`) |
+| `COOKIE_SECRET` | Unique random secret ≥32 chars, not the placeholder |
+| `WEB_ORIGIN` | Exact SPA origin, e.g. `https://treevia.vercel.app` (no trailing slash) |
+| `COOKIE_SECURE` | `true` (also forced in production) |
+| `COOKIE_SAME_SITE` | `none` when the SPA and API are on different registrable domains; `lax` when same-site (e.g. custom domains under one parent). `none` requires a Secure cookie/HTTPS and the API refuses to boot otherwise. |
+| `TRUST_PROXY` | `1` behind Render's proxy (default); set `false` if directly exposed |
+| `PORT` | Usually injected by the host; defaults to `3001` |
+
+Generate secrets with `openssl rand -base64 48`. The API refuses to boot in
+production if `JWT_ACCESS_SECRET` or `COOKIE_SECRET` is too short or still equals the
+documented placeholder.
+
+### Web (Vercel / Netlify / static host)
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `apps/web` (or repository root) |
+| Build command | `pnpm run build` |
+| Output directory | `dist` |
+| Environment variable | `VITE_API_URL=https://<api-host>/api/v1` (build-time; must include `/api/v1`) |
+
+Configure an SPA fallback so client-side routes such as `/dashboard`, `/assessments/:id`,
+`/attempt/:id` and `/attempt/:id/result` rewrite to `/index.html`:
+
+- **Vercel**: add a rewrite `{ "source": "/(.*)", "destination": "/index.html" }`.
+- **Netlify**: add `/* /index.html 200` to `_redirects`.
+- **Render static site**: add a rewrite rule `/*` → `/index.html` with status `200`.
+
+### Post-deploy checks
+
+1. `curl https://<api-host>/api/v1/health` returns HTTP 200 with
+   `{"status":"ok","database":"connected",...}`.
+2. Log in from the deployed web origin, refresh the page (session refresh must succeed),
+   and sign out. A refresh failure usually means `WEB_ORIGIN`, `COOKIE_SAME_SITE`, or
+   `VITE_API_URL` are mismatched.
+3. Publish an assessment, complete a student attempt, submit it, and confirm the result
+   page and educator results/analytics pages show the live data.
+4. Check server logs for startup errors and graceful shutdown on a redeploy
+   (`SIGTERM`). Shutdown waits for in-flight requests and closes the PostgreSQL pool.
 
 ## Conventions
 

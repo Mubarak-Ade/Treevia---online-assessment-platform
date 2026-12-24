@@ -1,12 +1,15 @@
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../app/app.js';
-import { expect } from 'vitest';
 
 describe('GET /api/v1/health', () => {
-    it('should return a health status', async () => {
+    it('reports status and database connectivity', async () => {
         const response = await request(app).get('/api/v1/health');
         expect(response.status).toBe(200);
-        expect(response.body).toEqual({ status: 'ok' });
+        expect(response.body).toMatchObject({
+            status: 'ok',
+            database: 'connected',
+        });
+        expect(typeof response.body.timestamp).toBe('string');
     });
 });

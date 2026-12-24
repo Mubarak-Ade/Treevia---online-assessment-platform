@@ -10,7 +10,12 @@ export class AttemptController {
 
     create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
         try {
-            const result = await this.attemptService.createAttempt(req.body);
+            const authHeader = req.headers.authorization;
+            const resumeToken =
+                authHeader && authHeader.startsWith('Bearer ')
+                    ? authHeader.slice(7).trim() || undefined
+                    : undefined;
+            const result = await this.attemptService.createAttempt(req.body, resumeToken);
             res.status(201).json(result);
         } catch (error) {
             next(error);
@@ -21,6 +26,16 @@ export class AttemptController {
         try {
             const attemptId = req.attemptAuth!.attemptId;
             const result = await this.attemptService.getAttempt(attemptId);
+            res.status(200).json(result);
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    getResult = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const attemptId = req.attemptAuth!.attemptId;
+            const result = await this.attemptService.getAttemptResult(attemptId);
             res.status(200).json(result);
         } catch (error) {
             next(error);
@@ -73,16 +88,6 @@ export class AttemptController {
         try {
             const attemptId = req.attemptAuth!.attemptId;
             const result = await this.attemptService.submitAttempt(attemptId);
-            res.status(200).json(result);
-        } catch (error) {
-            next(error);
-        }
-    };
-
-    getStudentAttempt = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        try {
-
-            const result = await this.attemptService.getStudentCurrentAssessment(req.body);
             res.status(200).json(result);
         } catch (error) {
             next(error);

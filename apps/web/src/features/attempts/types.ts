@@ -24,11 +24,35 @@ export interface AttemptDetail {
     status: string;
     startedAt: string;
     submittedAt: string | null;
+    gradedAt: string | null;
     durationMinutes: number;
     expiresAt: string;
     isExpired: boolean;
     timeRemainingMs: number;
+    score: number | null;
+    maxScore: number | null;
+    percentage: number | null;
+    correctAnswers: number | null;
+    totalQuestions: number | null;
     createdAt: string;
+}
+
+export interface AttemptResult {
+    attemptId: string;
+    assessmentId: string;
+    assessmentTitle: string;
+    studentName: string;
+    status: string;
+    score: number;
+    maxScore: number;
+    percentage: number;
+    correctAnswers: number;
+    totalQuestions: number;
+    letterGrade: string;
+    startedAt: string;
+    submittedAt: string | null;
+    timeTakenMs: number;
+    durationMinutes: number;
 }
 
 export interface AttemptQuestion {

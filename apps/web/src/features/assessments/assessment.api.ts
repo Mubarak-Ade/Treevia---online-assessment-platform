@@ -12,6 +12,70 @@ export interface AssessmentLookup {
     joinCode: string;
 }
 
+export interface AssessmentResult {
+    id: string;
+    studentName: string;
+    studentId: string;
+    studentEmail: string;
+    status: string;
+    score: number;
+    maxScore: number;
+    percentage: number;
+    letterGrade: string;
+    startedAt: string;
+    submittedAt: string | null;
+    timeTakenMs: number;
+}
+
+export interface ScoreBucket {
+    range: string;
+    count: number;
+    pct: number;
+}
+
+export interface QuestionPerformance {
+    questionId: string;
+    qNum: string;
+    questionType: string;
+    questionText: string;
+    correctCount: number;
+    totalGraded: number;
+    correctRate: number;
+    flag: string;
+}
+
+export interface AssessmentAnalytics {
+    assessmentId: string;
+    title: string;
+    totalGraded: number;
+    averageScore: number;
+    highestScore: number;
+    lowestScore: number;
+    passRate: number;
+    distribution: ScoreBucket[];
+    questions: QuestionPerformance[];
+}
+
+export interface DashboardRecentAttempt {
+    id: string;
+    studentName: string;
+    assessmentId: string;
+    assessmentTitle: string;
+    status: string;
+    percentage: number | null;
+    createdAt: string;
+    submittedAt: string | null;
+}
+
+export interface DashboardStats {
+    totalAssessments: number;
+    totalParticipants: number;
+    totalSubmissions: number;
+    averageScore: number | null;
+    countsByAssessment: Record<string, { participants: number; submissions: number }>;
+    recentAttempts: DashboardRecentAttempt[];
+}
+
 export const assessmentApi = {
     getAll: async () => {
         const response = await apiClient.get<Assessment[]>('/assessments/')
@@ -50,6 +114,18 @@ export const assessmentApi = {
     },
     getParticipants: async (id: string): Promise<Participant[]> => {
         const response = await apiClient.get<Participant[]>(`/assessments/${id}/participants`)
+        return response.data
+    },
+    getResults: async (id: string): Promise<AssessmentResult[]> => {
+        const response = await apiClient.get<AssessmentResult[]>(`/assessments/${id}/results`)
+        return response.data
+    },
+    getAnalytics: async (id: string): Promise<AssessmentAnalytics> => {
+        const response = await apiClient.get<AssessmentAnalytics>(`/assessments/${id}/analytics`)
+        return response.data
+    },
+    getDashboardStats: async (): Promise<DashboardStats> => {
+        const response = await apiClient.get<DashboardStats>('/assessments/stats')
         return response.data
     }
 }

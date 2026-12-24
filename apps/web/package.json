@@ -5,9 +5,9 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc -b && vite build",
+        "build": "pnpm --filter @treevia/validation --filter @treevia/shared build && tsc -b && vite build",
         "preview": "vite preview",
-        "typecheck": "tsc -b --pretty false"
+        "typecheck": "pnpm --filter @treevia/validation --filter @treevia/shared build && tsc -b --pretty false"
     },
     "dependencies": {
         "@hookform/resolvers": "^5.9.1",

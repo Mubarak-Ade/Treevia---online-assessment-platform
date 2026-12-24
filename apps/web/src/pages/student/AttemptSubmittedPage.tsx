@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router';
-import { CheckCircle2, ArrowRight, Award } from 'lucide-react';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function AttemptSubmittedPage() {
@@ -16,22 +16,18 @@ export function AttemptSubmittedPage() {
                     Assessment Submitted!
                 </h1>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                    Your responses have been securely transmitted and recorded in the Treevia evaluation ledger.
+                    Your responses have been saved and submitted for grading.
                 </p>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-left text-xs space-y-2 text-slate-600">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
                     <span className="text-slate-400">Attempt ID:</span>
-                    <span className="font-mono font-semibold text-slate-800">{attemptId}</span>
-                </div>
-                <div className="flex justify-between">
-                    <span className="text-slate-400">Submission Timestamp:</span>
-                    <span className="font-semibold text-slate-800">{new Date().toLocaleTimeString()}</span>
+                    <span className="font-mono font-semibold text-slate-800 truncate">{attemptId}</span>
                 </div>
                 <div className="flex justify-between">
                     <span className="text-slate-400">Grading Status:</span>
-                    <span className="font-semibold text-emerald-700">Completed Automatically</span>
+                    <span className="font-semibold text-emerald-700">Graded Automatically</span>
                 </div>
             </div>
 

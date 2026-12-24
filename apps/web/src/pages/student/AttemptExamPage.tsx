@@ -10,8 +10,8 @@ import {
     AlertCircle,
     CloudOff,
     Cloud,
-    CheckCircle2,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -20,11 +20,9 @@ import {
     useAttemptDetail,
     useAttemptQuestions,
     useAttemptAnswers,
-    useSaveAnswer,
-    useSubmitAttempt,
 } from '@/features/attempts/queries';
 import { attemptApi } from '@/features/attempts/attempt.api';
-import type { AttemptQuestion } from '@/features/attempts/types';
+import { ApiError } from '@/lib/api/api-client';
 
 type SaveStatus = 'saved' | 'saving' | 'error' | 'offline';
 
@@ -36,9 +34,6 @@ export function AttemptExamPage() {
     const { data: questions = [], isLoading: questionsLoading } = useAttemptQuestions(attemptId);
     const { data: serverAnswers = {}, isLoading: answersLoading } = useAttemptAnswers(attemptId);
 
-    const saveAnswerMutation = useSaveAnswer();
-    const submitMutation = useSubmitAttempt();
-
     const [currentIndex, setCurrentIndex] = React.useState(0);
     const [answers, setAnswers] = React.useState<Record<string, string>>({});
     const [saveStatus, setSaveStatus] = React.useState<SaveStatus>('saved');
@@ -46,12 +41,20 @@ export function AttemptExamPage() {
     const [submitModalOpen, setSubmitModalOpen] = React.useState(false);
     const [isSubmitting, setIsSubmitting] = React.useState(false);
 
+    const isMountedRef = React.useRef(true);
     const pendingSaveRef = React.useRef<Record<string, string>>({});
     const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-    const answersInFlightRef = React.useRef(false);
+    const isSubmittingRef = React.useRef(false);
 
     const isLoading = detailLoading || questionsLoading || answersLoading;
     const hasError = detailError || (!detailLoading && !detail);
+
+    React.useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     React.useEffect(() => {
         if (detail && detail.status !== 'IN_PROGRESS') {
@@ -77,80 +80,118 @@ export function AttemptExamPage() {
         }
     }, [detail, secondsLeft]);
 
-    React.useEffect(() => {
-        if (secondsLeft === null || secondsLeft <= 0) return;
-        const timer = setInterval(() => {
-            setSecondsLeft((prev) => {
-                if (prev === null) return prev;
-                const next = prev - 1;
-                if (next <= 0) {
-                    clearInterval(timer);
-                    handleAutoSubmit();
-                    return 0;
-                }
-                return next;
-            });
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [secondsLeft !== null]);
-
-    const handleAutoSubmit = React.useCallback(async () => {
-        if (isSubmitting) return;
-        setIsSubmitting(true);
-        try {
-            await attemptApi.submit(attemptId);
-            localStorage.removeItem(`attempt_token_${attemptId}`);
-            navigate(`/attempt/${attemptId}/submitted`, { replace: true });
-        } catch {
-            setIsSubmitting(false);
+    /**
+     * Pushes every pending answer change to the API. Returns true only when
+     * the server has acknowledged all pending selections.
+     */
+    const flushSave = React.useCallback(async (): Promise<boolean> => {
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
         }
-    }, [attemptId, navigate, isSubmitting]);
 
-    React.useEffect(() => {
-        if (secondsLeft === 0 && detail?.status === 'IN_PROGRESS') {
-            handleAutoSubmit();
-        }
-    }, [secondsLeft, detail?.status, handleAutoSubmit]);
-
-    const flushSave = React.useCallback(() => {
-        const pending = pendingSaveRef.current;
-        const entries = Object.entries(pending);
-        if (entries.length === 0) return;
+        const entries = Object.entries(pendingSaveRef.current);
+        if (entries.length === 0) return true;
 
         pendingSaveRef.current = {};
-        answersInFlightRef.current = true;
-        setSaveStatus('saving');
+        if (isMountedRef.current) setSaveStatus('saving');
 
         const payloads = entries.map(([questionId, selectedOptionId]) => ({
             questionId,
             selectedOptionId,
         }));
 
-        attemptApi
-            .bulkSaveAnswers(attemptId, payloads)
-            .then(() => {
-                setSaveStatus('saved');
-                answersInFlightRef.current = false;
-            })
-            .catch(() => {
-                for (const [qId, optId] of entries) {
+        try {
+            await attemptApi.bulkSaveAnswers(attemptId, payloads);
+            if (isMountedRef.current) setSaveStatus('saved');
+            return true;
+        } catch {
+            for (const [qId, optId] of entries) {
+                // Keep a newer local selection if the student changed it again
+                // while this request was in flight.
+                if (pendingSaveRef.current[qId] === undefined) {
                     pendingSaveRef.current[qId] = optId;
                 }
-                setSaveStatus('error');
-                answersInFlightRef.current = false;
-            });
+            }
+            if (isMountedRef.current) setSaveStatus('error');
+            return false;
+        }
     }, [attemptId]);
 
     React.useEffect(() => {
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         const hasPending = Object.keys(pendingSaveRef.current).length > 0;
         if (hasPending) {
-            debounceTimerRef.current = setTimeout(flushSave, 800);
+            debounceTimerRef.current = setTimeout(() => {
+                void flushSave();
+            }, 800);
         }
         return () => {
             if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         };
     }, [answers, flushSave]);
+
+    // Retry failed saves automatically so a transient network error does not
+    // silently lose the student's latest answers.
+    React.useEffect(() => {
+        if (saveStatus !== 'error') return;
+        const retry = setTimeout(() => {
+            void flushSave();
+        }, 3000);
+        return () => clearTimeout(retry);
+    }, [saveStatus, flushSave]);
+
+    React.useEffect(() => {
+        return () => {
+            if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+            if (Object.keys(pendingSaveRef.current).length > 0) {
+                void flushSave();
+            }
+        };
+    }, [flushSave]);
+
+    const handleAutoSubmit = React.useCallback(async () => {
+        if (isSubmittingRef.current) return;
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
+
+        try {
+            await flushSave();
+            await attemptApi.submit(attemptId);
+            setSubmitModalOpen(false);
+            navigate(`/attempt/${attemptId}/submitted`, { replace: true });
+        } catch (error: unknown) {
+            const status = error instanceof ApiError ? error.status : undefined;
+            const code = error instanceof ApiError ? error.code : undefined;
+            if (status === 409 || status === 410 || code === 'CONFLICT' || code === 'GONE') {
+                // The attempt was already auto-graded (e.g. duplicate expiry
+                // trigger) — move the student to the submitted screen.
+                setSubmitModalOpen(false);
+                navigate(`/attempt/${attemptId}/submitted`, { replace: true });
+                return;
+            }
+            isSubmittingRef.current = false;
+            if (isMountedRef.current) setIsSubmitting(false);
+            toast.error('Unable to submit automatically. Checking your connection and retrying...');
+        }
+    }, [attemptId, flushSave, navigate]);
+
+    React.useEffect(() => {
+        if (secondsLeft === null || secondsLeft <= 0) return;
+        const timer = setInterval(() => {
+            setSecondsLeft((prev) => {
+                if (prev === null) return prev;
+                return Math.max(0, prev - 1);
+            });
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [secondsLeft !== null]);
+
+    React.useEffect(() => {
+        if (secondsLeft === 0 && detail?.status === 'IN_PROGRESS') {
+            void handleAutoSubmit();
+        }
+    }, [secondsLeft, detail?.status, handleAutoSubmit]);
 
     React.useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -161,12 +202,6 @@ export function AttemptExamPage() {
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [detail?.status]);
-
-    React.useEffect(() => {
-        return () => {
-            flushSave();
-        };
-    }, [flushSave]);
 
     const formatTime = (secs: number) => {
         const m = Math.floor(secs / 60);
@@ -187,16 +222,55 @@ export function AttemptExamPage() {
     };
 
     const handleSubmit = async () => {
+        if (isSubmittingRef.current) return;
+        isSubmittingRef.current = true;
         setIsSubmitting(true);
+
         try {
-            flushSave();
-            await new Promise((r) => setTimeout(r, 300));
+            // Wait for the in-flight debounce and every pending answer, retrying
+            // transient failures before submitting.
+            let saved = await flushSave();
+            let retries = 0;
+            while (!saved && retries < 2) {
+                retries += 1;
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                saved = await flushSave();
+            }
+
+            if (!saved) {
+                toast.error(
+                    'Could not save your latest answers. Please check your connection and try again.',
+                );
+                isSubmittingRef.current = false;
+                setIsSubmitting(false);
+                return;
+            }
+
             await attemptApi.submit(attemptId);
-            localStorage.removeItem(`attempt_token_${attemptId}`);
             setSubmitModalOpen(false);
             navigate(`/attempt/${attemptId}/submitted`, { replace: true });
-        } catch {
-            setIsSubmitting(false);
+        } catch (error: unknown) {
+            const status = error instanceof ApiError ? error.status : undefined;
+            const code = error instanceof ApiError ? error.code : undefined;
+
+            if (status === 409 || status === 410 || code === 'CONFLICT' || code === 'GONE') {
+                // Expired/auto-submitted attempts are already graded on the
+                // server, so send the student to the submitted screen.
+                try {
+                    const latest = await attemptApi.getAttempt(attemptId);
+                    if (latest.status !== 'IN_PROGRESS') {
+                        setSubmitModalOpen(false);
+                        navigate(`/attempt/${attemptId}/submitted`, { replace: true });
+                        return;
+                    }
+                } catch {
+                    // fall through to the error toast below
+                }
+            }
+
+            toast.error(error instanceof Error ? error.message : 'Failed to submit assessment');
+            isSubmittingRef.current = false;
+            if (isMountedRef.current) setIsSubmitting(false);
         }
     };
 

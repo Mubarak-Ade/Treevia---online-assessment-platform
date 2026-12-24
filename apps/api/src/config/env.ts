@@ -23,6 +23,10 @@ export const env = cleanEnv(process.env, {
     COOKIE_SECURE: bool({ default: false }),
     COOKIE_SAME_SITE: str({ choices: ['lax', 'strict', 'none'], default: 'lax' }),
 
+    // Express `trust proxy` setting. Render/Railway/Fly sit behind one reverse
+    // proxy, so default to 1 hop; set to 'false' when the API is exposed directly.
+    TRUST_PROXY: str({ default: '1' }),
+
     // SMTP / Mail Configuration
     SMTP_HOST: str({ default: 'localhost' }),
     SMTP_PORT: port({ default: 587 }),
@@ -49,6 +53,20 @@ const PLACEHOLDER_SECRETS = [
 if (env.isProduction && PLACEHOLDER_SECRETS.includes(env.JWT_ACCESS_SECRET)) {
     throw new Error(
         'JWT_ACCESS_SECRET is still set to a public placeholder. Set a unique random secret in production.',
+    );
+}
+
+const PLACEHOLDER_COOKIE_SECRETS = [
+    'dev_cookie_secret_change_in_production',
+    'your_super_secret_cookie_signing_key',
+];
+
+if (
+    env.isProduction &&
+    (PLACEHOLDER_COOKIE_SECRETS.includes(env.COOKIE_SECRET) || env.COOKIE_SECRET.length < 32)
+) {
+    throw new Error(
+        'COOKIE_SECRET must be a unique secret of at least 32 characters in production. Generate one with: openssl rand -base64 48',
     );
 }
 

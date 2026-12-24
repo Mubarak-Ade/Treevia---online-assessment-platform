@@ -137,6 +137,17 @@ export class QuestionService {
         if (assessment.status !== 'draft') {
             throw new ConflictError('Cannot reorder questions on a published or closed assessment');
         }
+
+        const existing = await this.questionRepository.findByAssessmentId(assessmentId);
+        const existingIds = new Set(existing.map((question) => question.id));
+        for (const item of questions) {
+            if (!existingIds.has(item.id)) {
+                throw new BadRequestError(
+                    `Question ${item.id} does not belong to this assessment`,
+                );
+            }
+        }
+
         await this.questionRepository.reorder(assessmentId, questions);
     }
 

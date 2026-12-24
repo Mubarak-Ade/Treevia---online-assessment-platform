@@ -1,59 +1,15 @@
-import * as React from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useParams } from 'react-router';
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import {
     createDataGridColumnHelper,
     ShadcnDataGrid,
     type DataGridClassNames,
 } from '@/components/shared/data-grid';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-
-interface QuestionPerformance {
-    qNum: string;
-    type: string;
-    correctRate: number;
-    discriminationIndex: number;
-    flag: string;
-}
-
-const SCORE_DISTRIBUTION = [
-    { range: '0–50%', count: 4, pct: 3.6 },
-    { range: '51–65%', count: 12, pct: 10.9 },
-    { range: '66–75%', count: 28, pct: 25.4 },
-    { range: '76–85%', count: 42, pct: 38.2 },
-    { range: '86–100%', count: 24, pct: 21.8 },
-];
-
-const QUESTION_PERFORMANCE: QuestionPerformance[] = [
-    {
-        qNum: 'Q1',
-        type: 'MCQ',
-        correctRate: 92,
-        discriminationIndex: 0.44,
-        flag: 'Optimal',
-    },
-    {
-        qNum: 'Q2',
-        type: 'True/False',
-        correctRate: 88,
-        discriminationIndex: 0.38,
-        flag: 'Optimal',
-    },
-    {
-        qNum: 'Q3',
-        type: 'MCQ',
-        correctRate: 41,
-        discriminationIndex: 0.18,
-        flag: 'Needs Review',
-    },
-    {
-        qNum: 'Q4',
-        type: 'MCQ',
-        correctRate: 78,
-        discriminationIndex: 0.52,
-        flag: 'High Discrimination',
-    },
-];
+import { useAssessmentAnalytics } from '@/features/assessments/queries';
+import type { QuestionPerformance } from '@/features/assessments/assessment.api';
 
 const analyticsGridClassNames: DataGridClassNames = {
     root: 'w-full overflow-hidden',
@@ -74,13 +30,21 @@ const questionColumns = columnHelper.columns([
     columnHelper.accessor('qNum', {
         header: 'Question',
         sortFn: 'alphanumeric',
-        cell: ({ getValue }) => (
-            <span className="font-bold text-slate-900">{getValue()}</span>
+        cell: ({ row }) => (
+            <div>
+                <span className="font-bold text-slate-900">{row.original.qNum}</span>
+                <p className="text-[11px] text-slate-400 max-w-[240px] truncate">
+                    {row.original.questionText}
+                </p>
+            </div>
         ),
     }),
-    columnHelper.accessor('type', {
+    columnHelper.accessor('questionType', {
         header: 'Type',
         sortFn: 'text',
+        cell: ({ getValue }) => (
+            <span>{getValue() === 'TRUE_FALSE' ? 'True/False' : 'MCQ'}</span>
+        ),
     }),
     columnHelper.accessor('correctRate', {
         header: 'Accuracy Rate',
@@ -104,24 +68,28 @@ const questionColumns = columnHelper.columns([
             );
         },
     }),
-    columnHelper.accessor('discriminationIndex', {
-        header: 'Discrimination Index',
+    columnHelper.accessor('correctCount', {
+        header: 'Correct',
         sortFn: 'basic',
-        cell: ({ getValue }) => <span className="font-mono">{getValue()}</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-slate-600">
+                {row.original.correctCount} / {row.original.totalGraded}
+            </span>
+        ),
     }),
     columnHelper.accessor('flag', {
         header: 'Status',
         sortFn: 'text',
         cell: ({ getValue }) => {
             const flag = getValue();
+            const style =
+                flag === 'Needs Review'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : flag === 'No Data'
+                      ? 'bg-slate-50 text-slate-600 border border-slate-200'
+                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200';
             return (
-                <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        flag === 'Needs Review'
-                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    }`}
-                >
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${style}`}>
                     {flag}
                 </span>
             );
@@ -130,6 +98,38 @@ const questionColumns = columnHelper.columns([
 ]);
 
 export function AssessmentAnalyticsPage() {
+    const { assessmentId = '' } = useParams();
+    const { data: analytics, isLoading, error, refetch } = useAssessmentAnalytics(assessmentId);
+
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <ErrorState
+                title="Failed to load analytics"
+                message={error.message || "We couldn't fetch analytics for this assessment."}
+                onRetry={() => refetch()}
+            />
+        );
+    }
+
+    if (!analytics) return null;
+
+    const questions = analytics.questions;
+    const maxPct = Math.max(...analytics.distribution.map((bucket) => bucket.pct), 1);
+    const lowestQuestion =
+        analytics.totalGraded > 0 && questions.length > 0
+            ? questions.reduce((lowest, question) =>
+                  question.correctRate < lowest.correctRate ? question : lowest,
+              )
+            : null;
+
     return (
         <div className="space-y-6">
             {/* Score Distribution Chart Preview */}
@@ -142,26 +142,34 @@ export function AssessmentAnalyticsPage() {
                                     Score Distribution
                                 </h3>
                                 <p className="text-xs text-slate-500">
-                                    Distribution across 110 submitted student attempts
+                                    Distribution across {analytics.totalGraded} graded attempt
+                                    {analytics.totalGraded === 1 ? '' : 's'}
                                 </p>
                             </div>
                             <Badge variant="outline" className="bg-emerald-50 text-emerald-800 text-xs">
-                                Normal Bell Curve
+                                Pass rate {analytics.passRate}%
                             </Badge>
                         </div>
 
                         {/* Bar Distribution Graphic */}
                         <div className="space-y-3 pt-2">
-                            {SCORE_DISTRIBUTION.map((bucket) => (
+                            {analytics.distribution.map((bucket) => (
                                 <div key={bucket.range} className="space-y-1">
                                     <div className="flex justify-between text-xs font-semibold text-slate-700">
                                         <span>{bucket.range}</span>
-                                        <span>{bucket.count} students ({bucket.pct}%)</span>
+                                        <span>
+                                            {bucket.count} student{bucket.count === 1 ? '' : 's'} ({bucket.pct}%)
+                                        </span>
                                     </div>
                                     <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
                                         <div
                                             className="bg-emerald-600 h-full rounded-full transition-all duration-500"
-                                            style={{ width: `${bucket.pct * 2.2}%` }}
+                                            style={{
+                                                width:
+                                                    bucket.count > 0
+                                                        ? `${Math.max(4, (bucket.pct / maxPct) * 100)}%`
+                                                        : '0%',
+                                            }}
                                         />
                                     </div>
                                 </div>
@@ -177,29 +185,71 @@ export function AssessmentAnalyticsPage() {
                             Key Psychometric Insights
                         </h3>
 
-                        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/60 flex items-start gap-3">
-                            <AlertCircle className="w-4 h-4 text-amber-700 mt-0.5 flex-shrink-0" />
-                            <div>
-                                <h4 className="text-xs font-bold text-amber-900">
-                                    Question 3 Needs Revision
-                                </h4>
-                                <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-                                    Only 41% accuracy. Many high-scoring students selected distractor (C), indicating potential ambiguity.
-                                </p>
-                            </div>
-                        </div>
+                        {analytics.totalGraded === 0 ? (
+                            <p className="text-xs text-slate-500 leading-relaxed">
+                                No graded submissions yet. Distribution and item analysis will
+                                appear here once students submit this assessment.
+                            </p>
+                        ) : (
+                            <>
+                                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 flex items-start gap-3">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-700 mt-0.5 flex-shrink-0" />
+                                    <div>
+                                        <h4 className="text-xs font-bold text-emerald-900">
+                                            Cohort Performance
+                                        </h4>
+                                        <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
+                                            Average score {analytics.averageScore}% (highest{' '}
+                                            {analytics.highestScore}%, lowest {analytics.lowestScore}%).
+                                            {analytics.passRate}% of graded attempts scored 50% or
+                                            higher.
+                                        </p>
+                                    </div>
+                                </div>
 
-                        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 flex items-start gap-3">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-700 mt-0.5 flex-shrink-0" />
-                            <div>
-                                <h4 className="text-xs font-bold text-emerald-900">
-                                    Question 4 Highly Discriminative
-                                </h4>
-                                <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                                    Discrimination index of 0.52 clearly distinguishes top performers from cohort baseline.
-                                </p>
-                            </div>
-                        </div>
+                                {lowestQuestion && (
+                                    <div
+                                        className={`p-3.5 rounded-xl border flex items-start gap-3 ${
+                                            lowestQuestion.correctRate < 60
+                                                ? 'bg-amber-50/70 border-amber-200/60'
+                                                : 'bg-emerald-50/70 border-emerald-200/60'
+                                        }`}
+                                    >
+                                        {lowestQuestion.correctRate < 60 ? (
+                                            <AlertCircle className="w-4 h-4 text-amber-700 mt-0.5 flex-shrink-0" />
+                                        ) : (
+                                            <CheckCircle2 className="w-4 h-4 text-emerald-700 mt-0.5 flex-shrink-0" />
+                                        )}
+                                        <div>
+                                            <h4
+                                                className={`text-xs font-bold ${
+                                                    lowestQuestion.correctRate < 60
+                                                        ? 'text-amber-900'
+                                                        : 'text-emerald-900'
+                                                }`}
+                                            >
+                                                {lowestQuestion.correctRate < 60
+                                                    ? `${lowestQuestion.qNum} Needs Review`
+                                                    : `${lowestQuestion.qNum} Lowest-Scoring Item`}
+                                            </h4>
+                                            <p
+                                                className={`text-[11px] mt-0.5 leading-relaxed ${
+                                                    lowestQuestion.correctRate < 60
+                                                        ? 'text-amber-800'
+                                                        : 'text-emerald-800'
+                                                }`}
+                                            >
+                                                {lowestQuestion.correctRate}% accuracy —{' '}
+                                                {lowestQuestion.correctCount} of{' '}
+                                                {lowestQuestion.totalGraded} graded attempt
+                                                {lowestQuestion.totalGraded === 1 ? '' : 's'} answered
+                                                correctly.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -215,9 +265,9 @@ export function AssessmentAnalyticsPage() {
                     </p>
 
                     <ShadcnDataGrid
-                        data={QUESTION_PERFORMANCE}
+                        data={questions}
                         columns={questionColumns}
-                        getRowId={(q) => q.qNum}
+                        getRowId={(q) => q.questionId}
                         aria-label="Item analysis and question difficulty"
                         classNames={analyticsGridClassNames}
                     />

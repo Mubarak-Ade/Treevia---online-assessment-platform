@@ -88,8 +88,6 @@ export function normalizeError(error: unknown): ApiError {
             | undefined;
         const envelope = body?.error;
 
-        console.log(error);
-
         return new ApiError({
             status,
             code: envelope?.code ?? (status > 0 ? `HTTP_${status}` : 'NETWORK_ERROR'),
@@ -108,17 +106,18 @@ export function normalizeError(error: unknown): ApiError {
 attemptClient.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
         const token = attemptStore.getState().token;
-		console.log(token);
-		
+
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
         return config;
     },
-    (error) => {
-		console.log(error);
-		Promise.reject(normalizeError(error))
-	}
+    (error) => Promise.reject(normalizeError(error)),
+);
+
+attemptClient.interceptors.response.use(
+    (response) => response,
+    (error) => Promise.reject(normalizeError(error)),
 );
 
 /**

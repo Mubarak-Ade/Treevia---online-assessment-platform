@@ -35,8 +35,9 @@ export function EducatorLayout() {
         { label: 'Settings', href: '/settings', icon: Settings },
     ];
 
-    const initials = (user?.name || 'Jane Doe')
+    const initials = (user?.name || 'Educator')
         .split(' ')
+        .filter(Boolean)
         .map((n) => n[0])
         .slice(0, 2)
         .join('');
@@ -114,10 +115,10 @@ export function EducatorLayout() {
                         </div>
                         <div className="overflow-hidden">
                             <p className="text-xs font-semibold text-slate-900 truncate">
-                                {user?.name || 'Dr. Jane Doe'}
+                                {user?.name || 'Educator'}
                             </p>
                             <p className="text-[11px] text-slate-500 truncate">
-                                {user?.email || 'educator@school.edu'}
+                                {user?.email || '—'}
                             </p>
                         </div>
                     </div>

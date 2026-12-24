@@ -1,13 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { assessmentApi, AssessmentLookup, Participant } from "./assessment.api"
+import {
+    assessmentApi,
+    AssessmentAnalytics,
+    AssessmentLookup,
+    AssessmentResult,
+    DashboardStats,
+    Participant,
+} from "./assessment.api"
 import { Assessment } from "./types"
 import { AssessmentInput } from "@treevia/validation"
 import { toast } from "sonner"
 
 export const assessmentKeys = {
     all: ['assessments'] as const,
+    stats: ['assessments', 'stats'] as const,
     byId: (id: string) => ['assessments', id] as const,
     participants: (id: string) => ['assessments', id, 'participants'] as const,
+    results: (id: string) => ['assessments', id, 'results'] as const,
+    analytics: (id: string) => ['assessments', id, 'analytics'] as const,
     byCode: (joinCode: string) => ['assessments', joinCode] as const
 }
 
@@ -26,6 +36,13 @@ export const useAssessmentById = (id: string) => {
     })
 }
 
+export const useDashboardStats = () => {
+    return useQuery<DashboardStats>({
+        queryKey: assessmentKeys.stats,
+        queryFn: assessmentApi.getDashboardStats,
+    })
+}
+
 export const useDeleteAssessment = () => {
     const queryClient = useQueryClient()
 
@@ -33,6 +50,7 @@ export const useDeleteAssessment = () => {
         mutationFn: assessmentApi.delete,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: assessmentKeys.all })
+            queryClient.invalidateQueries({ queryKey: assessmentKeys.stats })
             toast.success("Assessment deleted successfully")
         },
         onError: () => {
@@ -63,6 +81,7 @@ export const usePublishAssessment = () => {
         mutationFn: assessmentApi.publish,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: assessmentKeys.all })
+            queryClient.invalidateQueries({ queryKey: assessmentKeys.stats })
             toast.success("Assessment published")
         },
         onError: () => {
@@ -78,6 +97,7 @@ export const useUnpublishAssessment = () => {
         mutationFn: assessmentApi.unpublish,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: assessmentKeys.all })
+            queryClient.invalidateQueries({ queryKey: assessmentKeys.stats })
             toast.success("Assessment unpublished")
         },
         onError: () => {
@@ -93,6 +113,7 @@ export const useCloseAssessment = () => {
         mutationFn: assessmentApi.close,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: assessmentKeys.all })
+            queryClient.invalidateQueries({ queryKey: assessmentKeys.stats })
             toast.success("Assessment closed")
         },
         onError: () => {
@@ -105,6 +126,22 @@ export const useParticipants = (assessmentId: string) => {
     return useQuery<Participant[]>({
         queryKey: assessmentKeys.participants(assessmentId),
         queryFn: () => assessmentApi.getParticipants(assessmentId),
+        enabled: !!assessmentId,
+    })
+}
+
+export const useAssessmentResults = (assessmentId: string) => {
+    return useQuery<AssessmentResult[]>({
+        queryKey: assessmentKeys.results(assessmentId),
+        queryFn: () => assessmentApi.getResults(assessmentId),
+        enabled: !!assessmentId,
+    })
+}
+
+export const useAssessmentAnalytics = (assessmentId: string) => {
+    return useQuery<AssessmentAnalytics>({
+        queryKey: assessmentKeys.analytics(assessmentId),
+        queryFn: () => assessmentApi.getAnalytics(assessmentId),
         enabled: !!assessmentId,
     })
 }

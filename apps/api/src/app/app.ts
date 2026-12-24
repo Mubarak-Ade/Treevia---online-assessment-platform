@@ -11,11 +11,29 @@ import { assessmentRouter } from '../modules/assessments/routes.js';
 import { questionRouter } from '../modules/questions/routes.js';
 import { attemptRouter } from '../modules/attempts/routes.js';
 import { requireAuth } from '../shared/middleware/auth.middleware.js';
+import {
+    apiRateLimiter,
+    publicRateLimiter,
+} from '../shared/middleware/rate-limiter.middleware.js';
 import { AssessmentController } from '../modules/assessments/controller.js';
 import { validateParams } from '../shared/validation/index.js';
 import { joinCodeParamsSchema } from '../modules/assessments/schema.js';
+import { pool } from '../shared/db/index.js';
 
 export const app = express();
+
+// Render (and similar PaaS hosts) terminate TLS at one reverse proxy. Without
+// this, every user shares the proxy's IP for rate limiting.
+const trustProxySetting = env.TRUST_PROXY.trim();
+if (trustProxySetting === 'true') {
+    app.set('trust proxy', true);
+} else if (trustProxySetting === 'false') {
+    app.set('trust proxy', false);
+} else if (/^\d+$/.test(trustProxySetting)) {
+    app.set('trust proxy', Number(trustProxySetting));
+} else {
+    app.set('trust proxy', trustProxySetting);
+}
 
 const assessmentController = new AssessmentController();
 
@@ -35,16 +53,41 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(env.COOKIE_SECRET));
 
+// Readiness/liveness probe: bypasses rate limiting and verifies the database
+// connection so a DB outage marks the instance unhealthy.
+app.get('/api/v1/health', async (_req: Request, res: Response) => {
+    try {
+        await pool.query('SELECT 1');
+        res.status(200).json({
+            status: 'ok',
+            database: 'connected',
+            timestamp: new Date().toISOString(),
+        });
+    } catch (error) {
+        console.error(
+            'Health check failed:',
+            error instanceof Error ? error.message : 'database unavailable',
+        );
+        res.status(503).json({
+            status: 'error',
+            database: 'unavailable',
+            timestamp: new Date().toISOString(),
+        });
+    }
+});
+
+app.use('/api/v1', apiRateLimiter);
+
 app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/assessments/join/:joinCode', validateParams(joinCodeParamsSchema), assessmentController.lookup);
+app.use(
+    '/api/v1/assessments/join/:joinCode',
+    publicRateLimiter,
+    validateParams(joinCodeParamsSchema),
+    assessmentController.lookup,
+);
 app.use('/api/v1/assessments', requireAuth, assessmentRouter);
 app.use('/api/v1/assessments/:assessmentId/questions', requireAuth, questionRouter);
 app.use('/api/v1/attempts', attemptRouter);
-app.get("/api/v1/health", async (_req, res) => {
-    res.status(200).json({
-        status: "ok"
-    })
-})
 
 app.use((_req: Request, res: Response) => {
     res.status(404).json({

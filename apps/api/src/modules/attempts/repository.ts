@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
+import { assessments } from '../../shared/db/schema/assessment.js';
 import {
     attempts,
     attemptAnswers,
@@ -8,7 +9,7 @@ import {
     type AttemptAnswer,
     type NewAttemptAnswer,
 } from '../../shared/db/schema/attempts.js';
-import { IAttemptRepository } from './types.js';
+import { AttemptWithAssessmentTitle, CompleteGradingData, IAttemptRepository } from './types.js';
 
 export class AttemptRepository implements IAttemptRepository {
     async create(data: NewAttempt): Promise<Attempt> {
@@ -43,73 +44,65 @@ export class AttemptRepository implements IAttemptRepository {
         return attempt || null;
     }
 
-    async updateStatus(id: string, status: 'SUBMITTED' | 'GRADED'): Promise<Attempt> {
+    /**
+     * Grades an attempt only while it is still IN_PROGRESS. The conditional
+     * update prevents two concurrent submit/expiry requests from grading the
+     * same attempt twice; the loser gets `null`.
+     */
+    async completeGrading(attemptId: string, data: CompleteGradingData): Promise<Attempt | null> {
         const [attempt] = await db
             .update(attempts)
             .set({
-                status,
-                submittedAt: status === 'SUBMITTED' ? new Date() : undefined,
+                status: 'GRADED',
+                score: data.score,
+                maxScore: data.maxScore,
+                percentage: data.percentage,
+                correctAnswers: data.correctAnswers,
+                totalQuestions: data.totalQuestions,
+                submittedAt: sql`coalesce(${attempts.submittedAt}, now())`,
+                gradedAt: new Date(),
                 updatedAt: new Date(),
             })
-            .where(eq(attempts.id, id))
+            .where(and(eq(attempts.id, attemptId), eq(attempts.status, 'IN_PROGRESS')))
             .returning();
-        return attempt;
+        return attempt || null;
     }
 
     async saveAnswer(data: NewAttemptAnswer): Promise<AttemptAnswer> {
-        const existing = await this.findAnswerByQuestion(data.attemptId, data.questionId);
-
-        if (existing) {
-            const [updated] = await db
-                .update(attemptAnswers)
-                .set({
-                    selectedOptionId: data.selectedOptionId,
+        const [answer] = await db
+            .insert(attemptAnswers)
+            .values(data)
+            .onConflictDoUpdate({
+                target: [attemptAnswers.attemptId, attemptAnswers.questionId],
+                set: {
+                    selectedOptionId: data.selectedOptionId ?? null,
                     updatedAt: new Date(),
-                })
-                .where(eq(attemptAnswers.id, existing.id))
-                .returning();
-            return updated;
-        }
-
-        const [answer] = await db.insert(attemptAnswers).values(data).returning();
+                },
+            })
+            .returning();
         return answer;
     }
 
     async bulkSaveAnswers(data: NewAttemptAnswer[]): Promise<void> {
         if (data.length === 0) return;
 
-        const existingAnswers = await db
-            .select()
-            .from(attemptAnswers)
-            .where(eq(attemptAnswers.attemptId, data[0].attemptId));
-
-        const existingMap = new Map(
-            existingAnswers.map((a) => [`${a.attemptId}:${a.questionId}`, a])
-        );
-
-        const toInsert: NewAttemptAnswer[] = [];
-        const toUpdate: { id: string; selectedOptionId: string | null }[] = [];
-
+        // Postgres rejects an ON CONFLICT DO UPDATE that touches the same row
+        // twice in one statement, so collapse duplicate questions first.
+        const unique = new Map<string, NewAttemptAnswer>();
         for (const answer of data) {
-            const key = `${answer.attemptId}:${answer.questionId}`;
-            const existing = existingMap.get(key);
-            if (existing) {
-                toUpdate.push({ id: existing.id, selectedOptionId: answer.selectedOptionId ?? null });
-            } else {
-                toInsert.push(answer);
-            }
+            unique.set(`${answer.attemptId}:${answer.questionId}`, answer);
         }
 
-        if (toInsert.length > 0) {
-            await db.insert(attemptAnswers).values(toInsert);
-        }
-
-        for (const update of toUpdate) {
-            await db
-                .update(attemptAnswers)
-                .set({ selectedOptionId: update.selectedOptionId, updatedAt: new Date() })
-                .where(eq(attemptAnswers.id, update.id));
-        }
+        await db
+            .insert(attemptAnswers)
+            .values([...unique.values()])
+            .onConflictDoUpdate({
+                target: [attemptAnswers.attemptId, attemptAnswers.questionId],
+                set: {
+                    selectedOptionId: sql`excluded."selected_option_id"`,
+                    updatedAt: new Date(),
+                },
+            });
     }
 
     async findAnswersByAttemptId(attemptId: string): Promise<AttemptAnswer[]> {
@@ -117,17 +110,6 @@ export class AttemptRepository implements IAttemptRepository {
             .select()
             .from(attemptAnswers)
             .where(eq(attemptAnswers.attemptId, attemptId));
-    }
-
-    async findAnswerByQuestion(attemptId: string, questionId: string): Promise<AttemptAnswer | null> {
-        const [answer] = await db
-            .select()
-            .from(attemptAnswers)
-            .where(and(
-                eq(attemptAnswers.attemptId, attemptId),
-                eq(attemptAnswers.questionId, questionId),
-            ));
-        return answer || null;
     }
 
     async findAttemptsByAssessmentId(assessmentId: string): Promise<Attempt[]> {
@@ -138,6 +120,33 @@ export class AttemptRepository implements IAttemptRepository {
             .orderBy(desc(attempts.createdAt));
     }
 
+    async findAttemptsByCreatorId(creatorId: string): Promise<AttemptWithAssessmentTitle[]> {
+        const rows = await db
+            .select({
+                attempt: attempts,
+                assessmentTitle: assessments.title,
+            })
+            .from(attempts)
+            .innerJoin(assessments, eq(attempts.assessmentId, assessments.id))
+            .where(eq(assessments.creator_id, creatorId))
+            .orderBy(desc(attempts.createdAt));
+
+        return rows.map((row) => ({
+            ...row.attempt,
+            assessmentTitle: row.assessmentTitle,
+        }));
+    }
+
+    async findAnswersByAssessmentId(assessmentId: string): Promise<AttemptAnswer[]> {
+        const rows = await db
+            .select({ answer: attemptAnswers })
+            .from(attemptAnswers)
+            .innerJoin(attempts, eq(attemptAnswers.attemptId, attempts.id))
+            .where(eq(attempts.assessmentId, assessmentId));
+
+        return rows.map((row) => row.answer);
+    }
+
     async findExpiredInProgress(cutoffMs: number): Promise<Attempt[]> {
         const cutoff = new Date(cutoffMs);
         return db
@@ -146,12 +155,8 @@ export class AttemptRepository implements IAttemptRepository {
             .where(
                 and(
                     eq(attempts.status, 'IN_PROGRESS'),
-                    sql`${attempts.startedAt} < ${cutoff}`
-                )
+                    sql`${attempts.startedAt} < ${cutoff}`,
+                ),
             );
-    }
-    async updateToken(attemptId: string, tokenHash: string): Promise<Attempt | null> {
-        const [result] = await db.update(attempts).set({token: tokenHash}).where(eq(attempts.id, attemptId)).returning()
-        return result
     }
 }

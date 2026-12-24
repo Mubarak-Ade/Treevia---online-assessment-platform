@@ -131,19 +131,27 @@ describe(`POST ${submitUrl(':attemptId')}`, () => {
         expect(response.body.error.code).toBe('FORBIDDEN');
     });
 
-    it('submits an in-progress attempt and records the submission time', async () => {
+    it('submits an in-progress attempt, grades it, and records the submission time', async () => {
         const { attemptId, token } = await createAttempt();
 
         const response = await submit(attemptId, token);
 
         expect(response.status).toBe(200);
         expect(response.body.id).toBe(attemptId);
-        expect(response.body.status).toBe('SUBMITTED');
+        expect(response.body.status).toBe('GRADED');
         expect(response.body.submittedAt).toBeTruthy();
+        expect(response.body.gradedAt).toBeTruthy();
+        expect(response.body.score).toBe(0);
+        expect(response.body.maxScore).toBe(1);
+        expect(response.body.percentage).toBe(0);
+        expect(response.body.correctAnswers).toBe(0);
+        expect(response.body.totalQuestions).toBe(1);
 
         const [stored] = await db.select().from(attempts).where(eq(attempts.id, attemptId));
-        expect(stored.status).toBe('SUBMITTED');
+        expect(stored.status).toBe('GRADED');
         expect(stored.submittedAt).toBeInstanceOf(Date);
+        expect(stored.gradedAt).toBeInstanceOf(Date);
+        expect(stored.maxScore).toBe(1);
     });
 
     it('returns 409 when the attempt has already been submitted', async () => {
@@ -170,8 +178,10 @@ describe(`POST ${submitUrl(':attemptId')}`, () => {
         expect(response.body.error.code).toBe('CONFLICT');
 
         const [stored] = await db.select().from(attempts).where(eq(attempts.id, attemptId));
-        expect(stored.status).toBe('SUBMITTED');
+        expect(stored.status).toBe('GRADED');
         expect(stored.submittedAt).toBeInstanceOf(Date);
+        expect(stored.gradedAt).toBeInstanceOf(Date);
+        expect(stored.maxScore).toBe(1);
     });
 
     it('rejects a second submit with 409', async () => {
